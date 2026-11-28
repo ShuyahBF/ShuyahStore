@@ -12,7 +12,7 @@ import { dansApplication } from "@/lib/pontAndroid";
 import { libelleVersion } from "@/version";
 
 /** État du serveur : « Serveur actif », lent ou injoignable (pastille + texte).
- *  Lot 53 (28/11/2026) : un seul essai à l'ouverture laissait « Serveur injoignable » affiché pour de bon après une simple coupure du réseau
+ *  Lot 60 (28/11/2026) : un seul essai à l'ouverture laissait « Serveur injoignable » affiché pour de bon après une simple coupure du réseau
  *  du téléphone (VPN, passage 4G / Wi-Fi). Désormais : 3 essais avant de conclure « injoignable », nouvelle vérification toutes les 60 s,
  *  au retour du réseau (événement « online ») et quand la page redevient visible (application remise au premier plan). */
 export function EtatServeur() {
