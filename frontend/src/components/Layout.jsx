@@ -11,12 +11,41 @@ import { titreMenu } from "@/lib/format";
 import { dansApplication } from "@/lib/pontAndroid";
 import { libelleVersion } from "@/version";
 
-/** État du serveur : « Serveur actif », lent ou injoignable (pastille + texte). */
+/** État du serveur : « Serveur actif », lent ou injoignable (pastille + texte).
+ *  Lot 53 (28/11/2026) : un seul essai à l'ouverture laissait « Serveur injoignable » affiché pour de bon après une simple coupure du réseau
+ *  du téléphone (VPN, passage 4G / Wi-Fi). Désormais : 3 essais avant de conclure « injoignable », nouvelle vérification toutes les 60 s,
+ *  au retour du réseau (événement « online ») et quand la page redevient visible (application remise au premier plan). */
 export function EtatServeur() {
   const [etat, setEtat] = useState("verification");
   useEffect(() => {
-    const debut = performance.now();
-    apiClient.get("/health", { timeout: 15000 }).then(() => setEtat(performance.now() - debut > 3000 ? "lent" : "actif")).catch(() => setEtat("injoignable"));
+    let actif = true;                                   // évite de mettre à jour l'état après la fermeture de la page
+    let enCours = false;                                // une seule vérification à la fois
+    const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Vérifie le serveur : jusqu'à 3 essais espacés de 2 s, puis « injoignable » seulement si tous échouent
+    const verifier = async () => {
+      if (enCours) return;
+      enCours = true;
+      for (let essai = 1; essai <= 3 && actif; essai++) {
+        const debut = performance.now();
+        try {
+          await apiClient.get("/health", { timeout: 15000 });
+          if (actif) setEtat(performance.now() - debut > 3000 ? "lent" : "actif");
+          enCours = false;
+          return;
+        } catch {
+          if (essai < 3) await attendre(2000);       // échec : on réessaie avant de conclure
+        }
+      }
+      if (actif) setEtat("injoignable");
+      enCours = false;
+    };
+    verifier();
+    const minuterie = setInterval(verifier, 60000);                                     // vérification régulière
+    const auRetourDuReseau = () => verifier();                                          // le téléphone retrouve le réseau
+    const auRetourAuPremierPlan = () => { if (document.visibilityState === "visible") verifier(); };   // application rouverte
+    window.addEventListener("online", auRetourDuReseau);
+    document.addEventListener("visibilitychange", auRetourAuPremierPlan);
+    return () => { actif = false; clearInterval(minuterie); window.removeEventListener("online", auRetourDuReseau); document.removeEventListener("visibilitychange", auRetourAuPremierPlan); };
   }, []);
   const [texte, couleur] = { verification: ["Vérification du serveur…", "bg-gray-400"], actif: ["Serveur actif", "bg-emerald-500"],
     lent: ["Serveur lent", "bg-amber-500"], injoignable: ["Serveur injoignable", "bg-red-500"] }[etat];
