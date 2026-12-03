@@ -33,6 +33,11 @@ from routes.commun import app_ecran, certificat_debug, texte, version_ecran
 from routes.auth import verification_obligatoire_pour_deposer
 from securite import get_current_user, utilisateur_ou_jeton_depot, utilisateur_public
 
+def limite_depots(user: dict, s) -> int:
+    """Nombre de dépôts d'APK permis par jour : `depots_par_jour_admin` (50) pour le compte administrateur, `depots_par_jour` (20) pour tous les autres."""
+    return s.depots_par_jour_admin if user.get("role") == "admin" else s.depots_par_jour
+
+
 router = APIRouter(prefix="/dev", tags=["Développeur"])
 
 
@@ -67,9 +72,10 @@ async def deposer(fichier: UploadFile = File(...), nom: str = Form(""), resume: 
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre CNIB n'est pas encore vérifiée : l'administrateur la contrôle, ou renvoyez une photo lisible (page « Mon Compte »).")
         if expire and expire < date.today().isoformat():
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre CNIB est expirée : envoyez la photo de la nouvelle (page « Mon Compte »).")
-    # 1. limite de dépôts par jour (anti-abus)
-    if await db.versions.count_documents({"depose_par": user["id"], "jour": date.today().isoformat()}) >= s.depots_par_jour:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Limite atteinte : {s.depots_par_jour} dépôts par jour")
+    # 1. limite de dépôts par jour (anti-abus) : plus large pour le seul compte administrateur
+    limite = limite_depots(user, s)
+    if await db.versions.count_documents({"depose_par": user["id"], "jour": date.today().isoformat()}) >= limite:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Limite atteinte : {limite} dépôts par jour")
     # 2. analyse et vérification de la signature (dans un fil séparé : calcul lourd, le serveur reste disponible)
     try:
         analyse = await asyncio.to_thread(apk.analyser, fichier.file)
