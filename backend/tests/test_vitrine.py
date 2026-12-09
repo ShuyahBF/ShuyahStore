@@ -9,12 +9,12 @@ from routes import catalogue
 
 @pytest.fixture(autouse=True)
 def vider_cache():
-    """Cache de la vitrine vidé, et applications / partages de test effacés avant ET après chaque test."""
+    """Cache de la vitrine vidé, et applications, partages et parrainages effacés avant ET après chaque test."""
     def nettoyer():
         catalogue._VITRINE.update(t=0.0, d=None)
-        asyncio.run(db.applications.delete_many({"id": {"$regex": "^v-"}}))
-        asyncio.run(db.partages.delete_many({"user_id": {"$in": ["d1", "d2", "d3"]}}))
-        asyncio.run(db.parrainages.delete_many({"dev_id": {"$in": ["d1", "d2", "d3"]}}))
+        asyncio.run(db.applications.delete_many({}))
+        asyncio.run(db.partages.delete_many({}))
+        asyncio.run(db.parrainages.delete_many({}))
     nettoyer(); yield; nettoyer()
 
 
