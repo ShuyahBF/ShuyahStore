@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Clock, Download, FileSearch, RefreshCw, Search, ShieldCheck, Tag, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Download, FileSearch, Flame, RefreshCw, Search, ShieldCheck, Sparkles, Tag, Trophy, UserRound } from "lucide-react";
 import { Etoiles, IconeApp, Patientez, Recommandee } from "@/components/Communs";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
@@ -38,6 +38,22 @@ function CarteApp({ app, installee }) {
   );
 }
 
+/** Une carte de la vitrine d'accueil : titre colore avec pictogramme, puis les premières applications en lignes compactes (clic = fiche). */
+function CarteVitrine({ titre, aide, Icone, couleur, apps, etiquette, testid }) {
+  return (
+    <section className={`card min-w-0 space-y-2 border-t-4 ${couleur.bordure}`} data-testid={testid}>
+      <div><h2 className="flex items-center gap-2 text-lg font-bold"><Icone className={`h-5 w-5 ${couleur.icone}`} aria-hidden="true" />{titre}</h2><p className="text-xs text-gray-600">{aide}</p></div>
+      {apps.length === 0 ? <p className="text-sm text-gray-600">Rien pour le moment.</p> : (
+        <ul className="space-y-1.5">{apps.map((a) => (
+          <li key={a.id}><Link to={`/app/${a.paquet}`} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-sky-50" data-testid="ligne-vitrine">
+            <IconeApp app={a} taille="h-10 w-10" />
+            <span className="min-w-0 flex-1"><b className="block truncate text-sm text-ink">{a.nom}</b><span className="block truncate text-xs text-primary">{a.nom_developpeur}</span></span>
+            <span className={`shrink-0 text-xs font-semibold tabular-nums ${couleur.icone}`}>{etiquette(a)}</span></Link></li>))}</ul>
+      )}
+    </section>
+  );
+}
+
 // Page d'accueil : le catalogue des applications publiées, avec recherche, catégorie, tri et pagination (faits par le serveur).
 export default function Accueil() {
   const toast = useToast();
@@ -45,9 +61,11 @@ export default function Accueil() {
   const [filtres, setFiltres] = useState({ q: "", categorie: "", tri: "recommandees", page: 1 });
   const [saisie, setSaisie] = useState("");
   const [donnees, setDonnees] = useState(null);
+  const [vitrine, setVitrine] = useState(null);             // les trois cartes : nouveautés, populaires, recommandées
   const [installees, setInstallees] = useState({});          // { paquet: version installée sur le téléphone } (application Android seulement)
 
   useEffect(() => { apiClient.get("/referentiel").then((r) => setCategories(r.data.categories)).catch(() => {}); }, []);
+  useEffect(() => { apiClient.get("/apps/vitrine").then((r) => setVitrine(r.data)).catch(() => {}); }, []);
   const charger = useCallback(async (f, annonce = false) => {
     if (annonce) toast.info("Actualisation du catalogue en cours…");
     try {
@@ -71,6 +89,18 @@ export default function Accueil() {
         <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold"><ShieldCheck className="h-4 w-4 text-emerald-300" aria-hidden="true" />Signature et intégrité vérifiées à chaque dépôt</p>
         <p className="mt-3"><Link to="/verifier" className="inline-flex items-center gap-2 rounded-lg bg-ocre px-3 py-2 text-sm font-semibold text-white hover:bg-orange-800"><FileSearch className="h-4 w-4" aria-hidden="true" />Vous avez reçu une application par WhatsApp ? Vérifiez-la avant de l'installer</Link></p>
       </section>
+
+      {/* Trois cartes : les plus récentes, les plus téléchargées, celles des développeurs aux nombreux points (partages et installations) */}
+      {vitrine && (
+        <div className="grid gap-3 lg:grid-cols-3" data-testid="vitrine">
+          <CarteVitrine testid="carte-nouveautes" titre="Nouveautés" aide="Les applications mises à jour ou publiées le plus récemment" Icone={Sparkles} couleur={{ bordure: "border-t-sky-500", icone: "text-sky-800" }}
+            apps={vitrine.nouveautes} etiquette={(a) => (a.maj_le ? ilYa(a.maj_le) : "")} />
+          <CarteVitrine testid="carte-populaires" titre="Populaires" aide="Les applications les plus téléchargées" Icone={Flame} couleur={{ bordure: "border-t-orange-500", icone: "text-orange-800" }}
+            apps={vitrine.populaires} etiquette={(a) => `${nombre(a.telechargements)} téléch.`} />
+          <CarteVitrine testid="carte-recommandees" titre="Recommandées" aide="Les développeurs les plus actifs : partages et installations par leur lien" Icone={Trophy} couleur={{ bordure: "border-t-emerald-500", icone: "text-emerald-800" }}
+            apps={vitrine.recommandees} etiquette={(a) => (a.points_developpeur ? `${nombre(a.points_developpeur)} pts` : "★")} />
+        </div>
+      )}
 
       {/* Recherche, catégorie, tri, actualisation */}
       <form className="card grid min-w-0 gap-3 sm:grid-cols-[1fr_auto_auto_auto]" onSubmit={(e) => { e.preventDefault(); changer({ q: saisie.trim() }); }}>

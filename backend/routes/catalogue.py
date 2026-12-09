@@ -55,6 +55,39 @@ async def lister(q: str = Query("", max_length=60), categorie: str = Query("", m
     return {"apps": [app_ecran(a) for a in apps], "total": total, "page": page, "par_page": PAR_PAGE}
 
 
+# Cache court de la vitrine (règle 7) : 60 s, la page d'accueil n'est pas recalculée à chaque visite
+_VITRINE = {"t": 0.0, "d": None}
+PAR_CARTE = 6
+
+
+@router.get("/apps/vitrine", dependencies=[Depends(limiter_appels_publics)])
+async def vitrine():
+    """Trois cartes d'accueil (propriétaire, 09/12/2026) : « nouveautés » (les plus récentes), « populaires » (les plus téléchargées) et « recommandées »
+    (applications des développeurs qui totalisent un très grand nombre de points : partages comptés ET installations obtenues par leur lien ;
+    une application recommandée à la main par l'administrateur y figure aussi). Lectures en parallèle, résultat gardé 60 s."""
+    import time
+    if _VITRINE["d"] is not None and time.monotonic() - _VITRINE["t"] < 60:
+        return _VITRINE["d"]
+    seuil = get_settings().points_recommandation
+    filtre = {"statut": "publiee"}
+    nouv, pop, partages, parrainages, toutes = await asyncio.gather(
+        db.applications.find(filtre, SANS_ID).sort([("maj_le", -1)]).limit(PAR_CARTE).to_list(PAR_CARTE),
+        db.applications.find(filtre, SANS_ID).sort([("telechargements", -1), ("maj_le", -1)]).limit(PAR_CARTE).to_list(PAR_CARTE),
+        db.partages.aggregate([{"$match": {"compte": True}}, {"$group": {"_id": "$user_id", "n": {"$sum": 1}}}]).to_list(5000),
+        db.parrainages.aggregate([{"$group": {"_id": "$dev_id", "n": {"$sum": 1}}}]).to_list(5000),
+        db.applications.find(filtre, SANS_ID).to_list(2000))
+    points: dict = {}
+    for ligne in (*partages, *parrainages):
+        points[ligne["_id"]] = points.get(ligne["_id"], 0) + ligne["n"]
+    candidates = [(bool(a.get("recommandee")), points.get(a.get("developpeur_id"), 0), a) for a in toutes]
+    candidates = [c for c in candidates if c[0] or c[1] >= seuil]
+    candidates.sort(key=lambda c: (c[1], c[0], c[2].get("telechargements", 0)), reverse=True)
+    d = {"nouveautes": [app_ecran(a) for a in nouv], "populaires": [app_ecran(a) for a in pop],
+         "recommandees": [{**app_ecran(a), "points_developpeur": n} for _, n, a in candidates[:PAR_CARTE]], "seuil_points": seuil}
+    _VITRINE.update(t=time.monotonic(), d=d)
+    return d
+
+
 async def _app(reference: str) -> Optional[dict]:
     """Application par son identifiant OU par son nom de paquet (adresse lisible : /app/com.exemple.appli)."""
     return await db.applications.find_one({"$or": [{"id": reference}, {"paquet": reference}]}, SANS_ID)

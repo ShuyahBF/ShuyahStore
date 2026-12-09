@@ -82,7 +82,8 @@ class Settings(BaseSettings):
     depots_par_jour: int = 20                    # dépôts d'APK par développeur et par jour (anti-abus)
     # Partage de ShuyahStore par WhatsApp (propriétaire, 09/12/2026) : l'application qu'on partage et le plafond de partages comptés par développeur et par jour (anti-gonflage)
     paquet_boutique: str = "com.shuyah.store"   # variable PAQUET_BOUTIQUE
-    partages_par_jour: int = 20                  # variable PARTAGES_PAR_JOUR
+    partages_par_jour: int = 20
+    points_recommandation: int = 20          # points (partages + installations par lien) à partir desquels les applications d'un développeur sont « recommandées »                  # variable PARTAGES_PAR_JOUR
     depots_par_jour_admin: int = 50              # même limite pour le compte ADMINISTRATEUR seulement (propriétaire, 03/12/2026) ; variable DEPOTS_PAR_JOUR_ADMIN
 
     # --- Connexion par compte Google : identifiant client (non secret) et SECRET du client, saisis dans Render ; vide = fonction inactive ---
