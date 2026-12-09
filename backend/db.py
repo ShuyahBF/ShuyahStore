@@ -73,6 +73,11 @@ async def ensure_indexes() -> None:
     await db.envois_stats.create_index("cle", unique=True)                                        # un rapport hebdomadaire par développeur et par semaine
     await db.telechargements.create_index([("adresse", 1), ("jour", 1), ("compte", 1)])            # plafonds par adresse (protection contre le gonflage)
     # Clés d'accès (WebAuthn) : une clé = un identifiant unique ; défis à usage unique, effacés après 10 minutes
+    # Partage de ShuyahStore par WhatsApp : points des développeurs et installations parrainées (une seule par origine et par application)
+    await db.users.create_index("code_partage", unique=True, partialFilterExpression={"code_partage": {"$type": "string"}})
+    await db.partages.create_index([("user_id", 1), ("jour", 1)])
+    await db.parrainages.create_index([("app_id", 1), ("origine", 1)], unique=True)
+    await db.parrainages.create_index("dev_id")
     await db.passkeys.create_index("credential_id", unique=True)
     await db.passkeys.create_index("user_id")
     await db.defis.create_index("id", unique=True)

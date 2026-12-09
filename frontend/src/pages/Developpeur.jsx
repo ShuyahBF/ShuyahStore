@@ -4,6 +4,7 @@ import { AlertTriangle, BarChart3, ExternalLink, ImageDown, ImageUp, KeyRound, L
 import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignature";
 import CleSignature from "@/components/CleSignature";
 import IconeIA from "@/components/IconeIA";
+import PartageWhatsApp from "@/components/PartageWhatsApp";
 import { IconeApp, Patientez, Statut, ThTri } from "@/components/Communs";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
@@ -106,6 +107,8 @@ export default function Developpeur() {
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />Votre adresse e-mail n'est pas vérifiée.
           <Link to="/compte" className="font-semibold underline">Vérifier mon adresse dans « Mon Compte »</Link></p>
       )}
+      {/* Partage de ShuyahStore par WhatsApp : points et installations par mon lien */}
+      <PartageWhatsApp compact />
       {!apps ? <Patientez /> : apps.length === 0 ? (
         <p className="card text-gray-600">Vous n'avez pas encore déposé d'application. Cliquez sur le bouton orange « Déposer une application » : il suffit du fichier APK signé (version de publication).</p>
       ) : (

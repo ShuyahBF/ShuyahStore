@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, Ban, BarChart3, FileDown, Send, Check, CheckCircle2, Download, Gauge, KeyRound, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, X, XCircle } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Ban, BarChart3, FileDown, Send, Check, CheckCircle2, Download, Gauge, KeyRound, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, Trophy, X, XCircle } from "lucide-react";
 import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignature";
 import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Communs";
 import Modal from "@/components/Modal";
@@ -14,6 +14,7 @@ import { useTri } from "@/lib/tri";
 const COL_ANALYSES = { nom: { type: "texte" }, developpeur: { type: "texte" }, jours_depuis_maj: { type: "nombre" }, intervalle_moyen_jours: { type: "nombre" }, delai_validation_heures: { type: "nombre" },
   note_moyenne: { type: "nombre" }, taux_desinstallation: { type: "nombre" }, telechargements: { type: "nombre" }, points: { type: "nombre", valeur: (a) => a.points_attention.length } };
 const COL_APPS = { nom: { type: "texte" }, nom_developpeur: { type: "texte" }, statut: { type: "texte" }, telechargements: { type: "nombre" }, maj_le: { type: "date" } };
+const COL_DEVS = { nom: { type: "texte" }, applications: { type: "nombre" }, publications: { type: "nombre" }, telechargements: { type: "nombre" }, installations: { type: "nombre" }, partages: { type: "nombre" }, installations_partage: { type: "nombre" }, activite: { type: "nombre" } };
 const COL_ROUTES = { route: { type: "texte" }, appels: { type: "nombre" }, moyenne_ms: { type: "nombre" }, dernier_ms: { type: "nombre" }, maximum_ms: { type: "nombre" } };
 const COL_ATTENTE = { nom: { type: "texte", valeur: (v) => v.app.nom }, developpeur: { type: "texte", valeur: (v) => v.app.nom_developpeur }, version_code: { type: "nombre" }, taille: { type: "nombre" }, cree_le: { type: "date" } };
 const COL_SIGNALEMENTS = { app_nom: { type: "texte" }, motif: { type: "texte" }, cree_le: { type: "date" } };
@@ -26,6 +27,7 @@ export default function Admin() {
   const [t, setT] = useState(null);
   const [apps, setApps] = useState(null);
   const [routes, setRoutes] = useState(null);
+  const [devs, setDevs] = useState(null);                       // développeurs les plus actifs (publications, installations, partages)
   const [examen, setExamen] = useState(null);                    // version examinée (fenêtre)
   const [motif, setMotif] = useState("");
   const [reglage, setReglage] = useState(null);                  // application réglée (fenêtre)
@@ -42,13 +44,14 @@ export default function Admin() {
   const triApps = useTri(apps, COL_APPS);
   const triAnalyses = useTri(analyses, COL_ANALYSES);
   const triRoutes = useTri(routes, COL_ROUTES);
+  const triDevs = useTri(devs, COL_DEVS);
 
   const charger = useCallback(async (annonce = false) => {
     if (annonce) toast.info("Actualisation de l'administration en cours…");
     try {
       // Les trois lectures partent EN MÊME TEMPS ; une section lente ne bloque pas les autres
-      const [tableau, liste, lents, reglages, ana] = await Promise.all([apiClient.get("/admin/tableau"), apiClient.get("/admin/apps"), apiClient.get("/admin/appels-lents"), apiClient.get("/admin/parametres"), apiClient.get("/admin/analyses")]);
-      setAnalyses(ana.data.apps); setT(tableau.data); setApps(liste.data.apps.map((x) => ({ ...x, version_nom: x.version_courante?.version_nom || "", publie_le: x.version_courante?.publie_le || "" }))); setRoutes(lents.data.routes); setParams(reglages.data); setNbVersions(String(reglages.data.versions_conservees));
+      const [tableau, liste, lents, reglages, ana, dv] = await Promise.all([apiClient.get("/admin/tableau"), apiClient.get("/admin/apps"), apiClient.get("/admin/appels-lents"), apiClient.get("/admin/parametres"), apiClient.get("/admin/analyses"), apiClient.get("/admin/developpeurs-actifs")]);
+      setAnalyses(ana.data.apps); setDevs(dv.data.developpeurs); setT(tableau.data); setApps(liste.data.apps.map((x) => ({ ...x, version_nom: x.version_courante?.version_nom || "", publie_le: x.version_courante?.publie_le || "" }))); setRoutes(lents.data.routes); setParams(reglages.data); setNbVersions(String(reglages.data.versions_conservees));
       if (annonce) toast.succes(`Relu : ${tableau.data.en_attente.length} version(s) à valider, ${tableau.data.signalements.length} signalement(s), ${liste.data.apps.length} application(s)`);
     } catch (err) { toast.erreur(messageErreur(err, "Administration indisponible")); }
   }, [toast]);
@@ -217,6 +220,26 @@ export default function Admin() {
                   <td className="text-right">{a.points_attention.length ? <span className="inline-flex items-center gap-1 text-amber-800" title={a.points_attention.join("\n")}><AlertTriangle className="h-4 w-4" aria-hidden="true" />{a.points_attention.length}</span> : <span className="text-gray-500">0</span>}</td>
                   <td><button type="button" className="btn-outline btn-sm" title="Simuler l'envoi des statistiques (vous seul le recevez)" aria-label={`Simuler l'envoi des statistiques de ${a.nom}`} onClick={() => simulerStatistiques(a)}><Send className="h-4 w-4 text-sky-700" aria-hidden="true" />Simuler</button></td>
                 </tr>))}</tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Développeurs les plus actifs : publications, installations de leurs applications, partages de ShuyahStore (points) */}
+      <section className="space-y-2" data-testid="devs-actifs">
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />Développeurs les plus actifs</h2>
+        {!devs?.length ? <p className="card text-sm text-gray-600">Aucun développeur actif pour le moment.</p> : (
+          <div className="card overflow-x-auto p-0 sm:p-0">
+            <table className="table">
+              <thead><tr><ThTri cle="nom" {...triDevs}>Développeur</ThTri><ThTri cle="applications" {...triDevs} droite>Applications publiées</ThTri><ThTri cle="publications" {...triDevs} droite>Publications</ThTri>
+                <ThTri cle="telechargements" {...triDevs} droite>Téléch.</ThTri><ThTri cle="installations" {...triDevs} droite>Installations</ThTri>
+                <ThTri cle="partages" {...triDevs} droite>Points de partage</ThTri><ThTri cle="installations_partage" {...triDevs} droite>Installations par partage</ThTri><ThTri cle="activite" {...triDevs} droite>Activité</ThTri></tr></thead>
+              <tbody>{triDevs.triees.map((d) => (
+                <tr key={d.id}><td><b className="block">{d.nom}</b><span className="block text-xs text-gray-600">{d.email}</span></td>
+                  <td className="text-right tabular-nums">{nombre(d.applications)}</td><td className="text-right tabular-nums">{nombre(d.publications)}</td>
+                  <td className="text-right tabular-nums">{nombre(d.telechargements)}</td><td className="text-right tabular-nums text-emerald-800">{nombre(d.installations)}</td>
+                  <td className="text-right tabular-nums text-amber-800">{nombre(d.partages)}</td><td className="text-right tabular-nums text-emerald-800">{nombre(d.installations_partage)}</td>
+                  <td className="text-right font-semibold tabular-nums text-primary">{nombre(d.activite)}</td></tr>))}</tbody>
             </table>
           </div>
         )}

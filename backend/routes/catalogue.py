@@ -23,6 +23,7 @@ from db import SANS_ID, db
 from limiteur import limiter_appels_publics
 from outils import iso, maintenant, origine_anonyme, sans_accents
 from routes.commun import app_ecran, texte, version_ecran
+from routes.partage import attribuer_installation
 from securite import utilisateur_facultatif
 
 router = APIRouter(tags=["Catalogue"])
@@ -159,10 +160,15 @@ async def _clore_telechargement(version_id: str, app_id: str, origine: str, jour
     if res.modified_count:
         await asyncio.gather(db.applications.update_one({"id": app_id}, {"$inc": {"telechargements": 1}}),
                              db.versions.update_one({"id": version_id}, {"$inc": {"telechargements": 1}}))
+        # Téléchargement de la boutique par un LIEN DE PARTAGE : l'installation est attribuée au développeur qui a partagé (une seule fois par origine)
+        if ligne.get("ref"):
+            appli = await db.applications.find_one({"id": app_id}, {"_id": 0, "id": 1, "paquet": 1})
+            if appli:
+                await attribuer_installation(ligne["ref"], appli, origine, ligne.get("user_id"))
 
 
 @router.get("/versions/{version_id}/apk", dependencies=[Depends(limiter_appels_publics)])
-async def telecharger(version_id: str, request: Request, user: Optional[dict] = Depends(utilisateur_facultatif)):
+async def telecharger(version_id: str, request: Request, p: str = Query("", max_length=16, pattern="^[0-9a-f]*$"), user: Optional[dict] = Depends(utilisateur_facultatif)):
     """Télécharge l'APK d'une version publiée. Le fichier sort de la base morceau par morceau (jamais en entier en mémoire).
     Compteur honnête (règle 21) : un seul téléchargement compté par version, par origine et par jour."""
     v = await db.versions.find_one({"id": version_id}, SANS_ID)
@@ -185,7 +191,7 @@ async def telecharger(version_id: str, request: Request, user: Optional[dict] = 
                 # Ligne « en cours » : le téléchargement ne sera COMPTÉ qu'une fois terminé (voir _suivre_envoi), pas au premier octet
                 await db.telechargements.insert_one({"id": str(uuid.uuid4()), "version_id": v["id"], "app_id": a["id"], "origine": origine,
                                                      "adresse": origine_anonyme(request), "user_id": user["id"] if user else None, "appareil_id": appareil,
-                                                     "agent_robot": _agent_robot(request.headers.get("user-agent", "")), "octets": 0, "compte": False,
+                                                     "agent_robot": _agent_robot(request.headers.get("user-agent", "")), "ref": p or None, "octets": 0, "compte": False,
                                                      "jour": jour, "date": maintenant()})
             except DuplicateKeyError:
                 pass                                              # déjà vu aujourd'hui pour cette origine : les octets s'ajoutent à la même ligne

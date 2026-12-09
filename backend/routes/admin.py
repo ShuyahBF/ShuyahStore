@@ -263,3 +263,37 @@ async def moderer_avis(app_id: str, auteur_id: str):
 async def appels_lents():
     """Routes du serveur classées de la plus lente à la plus rapide (règle 7 : on corrige la route réellement lente)."""
     return {"routes": mesures.appels_lents()}
+
+
+@router.get("/developpeurs-actifs")
+async def developpeurs_actifs(limite: int = Query(20, ge=1, le=100)):
+    """Développeurs les plus ACTIFS (propriétaire, 09/12/2026) : publications (versions publiées), installations de leurs applications, partages de ShuyahStore (points)
+    et installations obtenues par leur lien. Classement par activité = publications + installations. Lectures EN BLOC (règle 7), aucune boucle par développeur."""
+    apps, versions, partages, parrainages = await asyncio.gather(
+        db.applications.find({"developpeur_id": {"$exists": True}}, {"_id": 0, "id": 1, "developpeur_id": 1, "statut": 1, "telechargements": 1, "installations": 1}).to_list(5000),
+        db.versions.find({"statut": {"$in": ["publiee", "archivee"]}}, {"_id": 0, "app_id": 1}).to_list(20000),
+        db.partages.aggregate([{"$match": {"compte": True}}, {"$group": {"_id": "$user_id", "n": {"$sum": 1}}}]).to_list(5000),
+        db.parrainages.aggregate([{"$group": {"_id": "$dev_id", "n": {"$sum": 1}}}]).to_list(5000))
+    proprietaire = {a["id"]: a["developpeur_id"] for a in apps}
+    lignes: dict = {}
+
+    def ligne(uid: str) -> dict:
+        return lignes.setdefault(uid, {"id": uid, "applications": 0, "publications": 0, "telechargements": 0, "installations": 0, "partages": 0, "installations_partage": 0})
+    for a in apps:
+        if a.get("statut") == "publiee":
+            ligne(a["developpeur_id"])["applications"] += 1
+        l = ligne(a["developpeur_id"])
+        l["telechargements"] += int(a.get("telechargements") or 0)
+        l["installations"] += int(a.get("installations") or 0)
+    for v in versions:
+        if v["app_id"] in proprietaire:
+            ligne(proprietaire[v["app_id"]])["publications"] += 1
+    for p in partages:
+        ligne(p["_id"])["partages"] = p["n"]
+    for p in parrainages:
+        ligne(p["_id"])["installations_partage"] = p["n"]
+    for l in lignes.values():
+        l["activite"] = l["publications"] + l["installations"]
+    classes = sorted(lignes.values(), key=lambda l: (-l["activite"], -l["partages"], l["id"]))[:limite]
+    noms = {u["id"]: u for u in await db.users.find({"id": {"$in": [l["id"] for l in classes]}}, {"_id": 0, "id": 1, "nom": 1, "email": 1}).to_list(limite)} if classes else {}
+    return {"developpeurs": [{**l, "nom": (noms.get(l["id"]) or {}).get("nom", "—"), "email": (noms.get(l["id"]) or {}).get("email", "")} for l in classes]}

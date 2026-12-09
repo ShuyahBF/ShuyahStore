@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, Download, FileSearch, Flag, Globe, History, Mail, MessageSquarePlus, RefreshCw, Save, Send, Smartphone, Star, Trash2, UserRound, X } from "lucide-react";
 import BlocSignature, { Autorisations } from "@/components/BlocSignature";
 import BoutonInstaller from "@/components/BoutonInstaller";
 import { Etoiles, IconeApp, Patientez, Recommandee, Statut } from "@/components/Communs";
 import Modal from "@/components/Modal";
+import PartageWhatsApp from "@/components/PartageWhatsApp";
 import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient, lienApk, messageErreur } from "@/lib/api";
@@ -15,6 +16,8 @@ import { dansApplication, etatPaquets } from "@/lib/pontAndroid";
 // puis les avis, les anciennes versions et le signalement. Les détails et les saisies s'ouvrent en fenêtre modale (règle 20).
 export default function FicheApp() {
   const { reference } = useParams();
+  const [recherche] = useSearchParams();
+  const codePartage = /^[0-9a-f]{1,16}$/.test(recherche.get("p") || "") ? recherche.get("p") : "";   // lien de partage reçu : transmis au téléchargement
   const { user } = useAuth();
   const toast = useToast();
   const [d, setD] = useState(undefined);                         // undefined = lecture ; null = introuvable
@@ -84,13 +87,15 @@ export default function FicheApp() {
           <div className="flex shrink-0 flex-col gap-1 sm:items-end">
             {dansApplication()
               ? <BoutonInstaller app={app} version={courante} certificats={app.certificats_sha256} installee={installee} surChangement={() => { relireInstallation(app.paquet); charger(); }} />
-              : <a href={lienApk(courante.id)} className="btn-primary px-6 py-3 text-base" data-testid="telecharger" onClick={() => toast.info("Téléchargement lancé…")}>
+              : <a href={`${lienApk(courante.id)}${codePartage ? `?p=${codePartage}` : ""}`} className="btn-primary px-6 py-3 text-base" data-testid="telecharger" onClick={() => toast.info("Téléchargement lancé…")}>
               <Download className="h-5 w-5" aria-hidden="true" />Télécharger ({taille(courante.taille)})</a>}
             <span className="text-xs text-gray-600">Version {courante.version_nom || courante.version_code} · {dateHeure(courante.publie_le || courante.cree_le)} ({ilYa(courante.publie_le || courante.cree_le)})</span>
             {courante.android_minimum && <span className="inline-flex items-center gap-1 text-xs text-gray-600"><Smartphone className="h-3.5 w-3.5" aria-hidden="true" />{courante.android_minimum}</span>}
           </div>
         )}
       </section>
+
+      {user && app.paquet === "com.shuyah.store" && <PartageWhatsApp />}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-4">
