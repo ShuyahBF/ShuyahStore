@@ -5,6 +5,7 @@ import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignatur
 import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Communs";
 import Modal from "@/components/Modal";
 import RevueCnib from "@/components/RevueCnib";
+import Interesses from "@/components/Interesses";
 import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient, lienApk, messageErreur } from "@/lib/api";
@@ -244,6 +245,9 @@ export default function Admin() {
           </div>
         )}
       </section>
+
+      {/* Personnes intéressées (formulaire du site) : à contacter, état, export CSV ; prévient la pastille du menu à chaque changement */}
+      <Interesses surChangement={() => window.dispatchEvent(new Event("interesses-maj"))} />
 
       {/* Toutes les applications : recommander, suspendre, autoriser un nouveau certificat */}
       <section className="space-y-2">

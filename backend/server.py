@@ -19,7 +19,7 @@ import version_plateforme
 from config import get_settings
 from db import db, ensure_indexes, remplir_dates_publication
 from outils import adresse_ip, iso
-from routes import admin, auth, avis, cnib as routes_cnib, catalogue, developpeur, google, partage, passkeys, retours_sawali, sauvegardes, statistiques as routes_statistiques
+from routes import admin, auth, avis, cnib as routes_cnib, catalogue, developpeur, google, interesses, partage, passkeys, retours_sawali, sauvegardes, statistiques as routes_statistiques
 from securite import hash_password
 
 settings = get_settings()
@@ -35,6 +35,9 @@ app.middleware("http")(mesures.mesurer)
 api = APIRouter(prefix="/api")
 for module in (auth, google, routes_cnib, passkeys, catalogue, avis, developpeur, partage, admin, routes_statistiques, sauvegardes, retours_sawali):
     api.include_router(module.router)
+# Personnes intéressées : formulaire public + écran d'administration (deux routeurs dans le même module)
+api.include_router(interesses.router)
+api.include_router(interesses.admin)
 
 
 @api.get("/health")

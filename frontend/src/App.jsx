@@ -11,6 +11,7 @@ import Statistiques from "@/pages/Statistiques";
 import FicheApp from "@/pages/FicheApp";
 import MesApplications from "@/pages/MesApplications";
 import Verifier from "@/pages/Verifier";
+import Interesse from "@/pages/Interesse";
 import { estAncienneAdresse } from "@/lib/adresses";
 
 // Pages du site. Le catalogue, les fiches et la vérification d'un fichier sont publics ; l'espace développeur et l'administration
@@ -24,6 +25,9 @@ export default function App() {
         <Route path="/" element={<Accueil />} />
         <Route path="/app/:reference" element={<FicheApp />} />
         <Route path="/verifier" element={<Verifier />} />
+        {/* Formulaire « personnes intéressées » (annonces hors Facebook) : français et anglais */}
+        <Route path="/interesse" element={<Interesse langue="fr" />} />
+        <Route path="/en/interested" element={<Interesse langue="en" />} />
         <Route path="/connexion" element={<Connexion />} />
         <Route path="/connexion-google" element={<ConnexionGoogle />} />
         <Route path="/mes-applications" element={<MesApplications />} />

@@ -58,12 +58,23 @@ export default function Layout() {
   const toast = useToast();
   const naviguer = useNavigate();
   // Menu : libellés passés par titreMenu (règle 18 : une majuscule à chaque mot), pictogramme + légende (règle 15)
+  // Pastille (règle des pastilles) : personnes intéressées à contacter, relu toutes les 30 s et après chaque changement dans l'administration
+  const [nouveaux, setNouveaux] = useState(0);
+  useEffect(() => {
+    if (user?.role !== "admin") { setNouveaux(0); return undefined; }
+    let actif = true;
+    const lire = () => apiClient.get("/admin/interesses/compteur").then(({ data }) => { if (actif) setNouveaux(data.nouveaux || 0); }).catch(() => {});
+    lire();
+    const minuterie = setInterval(lire, 30000);
+    window.addEventListener("interesses-maj", lire);               // envoyé par l'écran « Personnes intéressées »
+    return () => { actif = false; clearInterval(minuterie); window.removeEventListener("interesses-maj", lire); };
+  }, [user?.role]);
   const liens = [
     { vers: "/", libelle: "catalogue", Picto: LayoutGrid, fin: true },
     ...(dansApplication() ? [{ vers: "/mes-applications", libelle: "mes applications", Picto: Smartphone }] : []),   // application Android seulement
     { vers: "/verifier", libelle: "vérifier un fichier", Picto: FileSearch },
     { vers: "/developpeur", libelle: "espace développeur", Picto: Code2 },
-    ...(user?.role === "admin" ? [{ vers: "/admin", libelle: "administration", Picto: ShieldCheck }] : []),
+    ...(user?.role === "admin" ? [{ vers: "/admin", libelle: "administration", Picto: ShieldCheck, pastille: nouveaux, aide: "personne(s) intéressée(s) à contacter" }] : []),
   ];
   const quitter = async () => { toast.info("Déconnexion en cours…"); await deconnecter(); toast.succes("Vous êtes déconnecté"); naviguer("/"); };
   return (
@@ -72,9 +83,10 @@ export default function Layout() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 font-display text-xl font-bold"><Store className="h-7 w-7 text-ocre-clair" aria-hidden="true" /><span>Shuyah<span className="text-ocre-clair">Store</span></span></Link>
           <nav className="order-3 flex w-full gap-1 overflow-x-auto text-sm sm:order-none sm:w-auto" aria-label="Menu principal">
-            {liens.map(({ vers, libelle, Picto, fin }) => (
+            {liens.map(({ vers, libelle, Picto, fin, pastille, aide }) => (
               <NavLink key={vers} to={vers} end={fin} className={({ isActive }) => `inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 font-semibold ${isActive ? "bg-white text-nuit" : "text-white/90 hover:bg-white/10"}`}>
-                <Picto className="h-4 w-4" aria-hidden="true" />{titreMenu(libelle)}</NavLink>
+                <Picto className="h-4 w-4" aria-hidden="true" />{titreMenu(libelle)}
+                {pastille > 0 && <span className="ml-0.5 rounded-full bg-ocre px-1.5 text-xs font-bold tabular-nums text-white" aria-label={`${pastille} ${aide}`}>{pastille > 99 ? "99+" : pastille}</span>}</NavLink>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2 text-sm">

@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     liluvine_wa_url: str = ""
     liluvine_wa_hmac: str = ""                # clé HMAC propre à ShuyahStore dans SAWALI (jamais affichée, jamais journalisée)
     liluvine_wa_emetteur: str = "shuyahstore"  # code de l'émetteur créé dans SAWALI (pas secret)
+    # Numéros WhatsApp de l'équipe prévenus à chaque nouvelle personne intéressée (séparés par des virgules ; vide = pas d'alerte). Pas secret.
+    interesses_alerte_whatsapp: str = ""
     indicatif_defaut: str = "226"             # un numéro local de 8 chiffres reçoit cet indicatif (Burkina Faso)
     # Code WhatsApp exigé à la connexion : « auto » = si WhatsApp est configuré ET que le compte a un numéro vérifié ; « non » = jamais (dépannage) ; « oui » = idem auto
     otp_connexion_whatsapp: str = "auto"
