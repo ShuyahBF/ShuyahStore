@@ -6,6 +6,7 @@ import { Code2, FileSearch, LayoutGrid, LogIn, LogOut, ShieldCheck, Smartphone, 
 import { ExigerWhatsApp } from "@/components/NumeroWhatsApp";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
+import { armerSon, bip, doitSonner } from "@/lib/bip";
 import { apiClient } from "@/lib/api";
 import { titreMenu } from "@/lib/format";
 import { dansApplication } from "@/lib/pontAndroid";
@@ -63,16 +64,28 @@ export default function Layout() {
   useEffect(() => {
     if (user?.role !== "admin") { setNouveaux(0); return undefined; }
     let actif = true;
+    let precedent = null;                                        // compteurs de la lecture précédente (bip seulement s'ils augmentent)
+    armerSon();                                                   // le navigateur n'autorise le son qu'après un premier clic sur la page
     // Somme : personnes intéressées « nouvelles » + messages / commentaires Facebook « à traiter » (une lecture en échec compte pour 0)
     const lire = () => Promise.all([
       apiClient.get("/admin/interesses/compteur").then(({ data }) => data.nouveaux || 0).catch(() => 0),
       apiClient.get("/admin/messenger/compteur").then(({ data }) => data.a_traiter || 0).catch(() => 0),
-    ]).then(([a, b]) => { if (actif) setNouveaux(a + b); });
+    ]).then(([a, b]) => {
+      if (!actif) return;
+      const compteurs = { interesses: a, messenger: b };
+      // BIP sur TOUTES les pages (le cadre est commun) dès qu'un nouveau message Facebook ou une nouvelle personne intéressée arrive
+      if (doitSonner(precedent, compteurs)) {
+        bip();
+        toast.info(b > (precedent?.messenger || 0) ? "Nouveau message Facebook à traiter" : "Nouvelle personne intéressée");
+      }
+      precedent = compteurs;
+      setNouveaux(a + b);
+    });
     lire();
-    const minuterie = setInterval(lire, 30000);
+    const minuterie = setInterval(lire, 15000);                 // toutes les 15 s (avant : 30 s)
     window.addEventListener("interesses-maj", lire);               // envoyé par l'écran « Personnes intéressées »
     return () => { actif = false; clearInterval(minuterie); window.removeEventListener("interesses-maj", lire); };
-  }, [user?.role]);
+  }, [user?.role, toast]);
   const liens = [
     { vers: "/", libelle: "catalogue", Picto: LayoutGrid, fin: true },
     ...(dansApplication() ? [{ vers: "/mes-applications", libelle: "mes applications", Picto: Smartphone }] : []),   // application Android seulement
