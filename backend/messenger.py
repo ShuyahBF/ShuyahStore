@@ -111,6 +111,12 @@ def extraire_evenements(charge: dict, page_id: str) -> list[dict]:
     if not isinstance(charge, dict) or charge.get("object") != "page":
         return sortie
     for entree in charge.get("entry") or []:
+        # SÉPARATION DES PAGES (propriétaire, 10/12/2026 : « interférence entre Liluvine / SAWALI et ShuyahStore ? ») :
+        # l'application Meta peut être abonnée à PLUSIEURS Pages (SAWALI, clients…). Seuls les événements de la Page
+        # ShuyahStore sont traités ici ; ceux des autres Pages sont ignorés (jamais de réponse IA ShuyahStore chez eux).
+        id_page = str(entree.get("id") or "")                    # Meta indique toujours la Page concernée dans « id »
+        if page_id and id_page and id_page != page_id:
+            continue
         # Messages privés (Messenger)
         for m in entree.get("messaging") or []:
             msg = m.get("message") or {}

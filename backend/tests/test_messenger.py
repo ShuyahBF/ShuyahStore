@@ -86,6 +86,17 @@ def test_extraction_ignore_echo_page_et_suppressions():
     assert messenger.extraire_evenements({"object": "instagram"}, PAGE) == []
 
 
+def test_evenements_d_une_autre_page_ignores():
+    """Lot 74 : l'application Meta peut servir plusieurs Pages (SAWALI, clients) ; seule la Page ShuyahStore est traitée."""
+    message = lambda mid: {"sender": {"id": "p9"}, "message": {"mid": mid, "text": "Bonjour"}}
+    charge = {"object": "page", "entry": [
+        {"id": "AUTRE_PAGE_SAWALI", "messaging": [message("m_autre")],
+         "changes": [{"field": "feed", "value": {"item": "comment", "verb": "add", "comment_id": "c_autre", "message": "Prix ?", "from": {"id": "u9"}}}]},
+        {"id": PAGE, "messaging": [message("m_nous")]}]}
+    ev = messenger.extraire_evenements(charge, PAGE)
+    assert [e["id"] for e in ev] == ["m_nous"]
+
+
 def test_lecture_de_l_ia_controlee():
     assert messenger.lire_json_ia('Voici : {"langue":"en","categorie":"prospect","besoin_humain":false,"reponse":"Hi"} fin')["categorie"] == "prospect"
     spam = messenger.lire_json_ia('{"categorie":"spam","reponse":"clique ici"}')
