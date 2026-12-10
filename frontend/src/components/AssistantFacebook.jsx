@@ -43,15 +43,28 @@ export default function AssistantFacebook({ surChangement }) {
     await tester();
   };
 
-  const charger = useCallback(async (annonce = false) => {
+  // silencieux = relecture automatique en arrière-plan : aucun message à l'écran (ni succès, ni erreur passagère)
+  const charger = useCallback(async (annonce = false, silencieux = false) => {
     if (annonce) toast.info("Actualisation des messages Facebook en cours…");
     try {
       const { data } = await apiClient.get("/admin/messenger", { params: { etat: filtre } });
       setD(data);
       if (annonce) toast.succes(`Relu : ${data.echanges.length} échange(s)`);
-    } catch (err) { toast.erreur(messageErreur(err, "Lecture des messages Facebook impossible")); }
+    } catch (err) { if (!silencieux) toast.erreur(messageErreur(err, "Lecture des messages Facebook impossible")); }
   }, [filtre, toast]);
   useEffect(() => { charger(); }, [charger]);
+
+  // RELECTURE AUTOMATIQUE (propriétaire, 10/12/2026 : « pourquoi faut-il toujours cliquer sur Actualiser ? ») :
+  // toutes les 15 s tant que l'onglet est visible, et dès qu'on revient sur l'onglet. Suspendue pendant qu'une fenêtre
+  // (réponse en cours de rédaction, effacement) est ouverte, pour ne jamais déranger la saisie.
+  const fenetreOuverte = !!edition || !!aEffacer;
+  useEffect(() => {
+    if (fenetreOuverte) return undefined;
+    const relire = () => { if (document.visibilityState === "visible") charger(false, true); };
+    const minuterie = setInterval(relire, 15000);
+    document.addEventListener("visibilitychange", relire);
+    return () => { clearInterval(minuterie); document.removeEventListener("visibilitychange", relire); };
+  }, [charger, fenetreOuverte]);
 
   const changerMode = async (mode) => {
     toast.info("Changement du mode de l'assistant en cours…");
