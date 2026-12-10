@@ -13,6 +13,8 @@ const MODES = { arret: "Arrêt (aucune réponse)", brouillon: "Brouillon (je val
 const ETATS = { a_traiter: "À traiter", envoye: "Envoyé", ignore: "Ignoré", echec: "Échec", masque: "Masqué (spam)" };
 const COULEUR = { a_traiter: "bg-orange-100 text-orange-900", envoye: "bg-emerald-100 text-emerald-900", ignore: "bg-gray-200 text-gray-800",
   echec: "bg-red-100 text-red-900", masque: "bg-purple-100 text-purple-900" };
+// Libellés des onglets (pluriel), dans l'ordre d'affichage
+const ONGLETS = { a_traiter: "À Traiter", envoye: "Envoyés", ignore: "Ignorés", echec: "Échecs", masque: "Masqués (Spam)" };
 const CATEGORIES = { question: "Question", prospect: "Prospect", humain: "Humain requis", spam: "Spam", remerciement: "Remerciement", autre: "Autre" };
 
 export default function AssistantFacebook({ surChangement }) {
@@ -138,19 +140,33 @@ export default function AssistantFacebook({ surChangement }) {
               <select id="fb-mode" className="input" value={d.mode} onChange={(e) => changerMode(e.target.value)}>
                 {Object.entries(MODES).map(([cle, libelle]) => <option key={cle} value={cle}>{libelle}</option>)}
               </select></div>
-            <div><label className="label" htmlFor="fb-filtre">Échanges affichés</label>
-              <select id="fb-filtre" className="input" value={filtre} onChange={(e) => setFiltre(e.target.value)}>
-                <option value="">Tous</option>{Object.entries(ETATS).map(([cle, libelle]) => <option key={cle} value={cle}>{libelle} ({nombre(d.totaux[cle] || 0)})</option>)}
-              </select></div>
             <button type="button" className="btn-outline" onClick={() => charger(true)}><RefreshCw className="h-4 w-4" aria-hidden="true" />Actualiser</button>
           </div>
         </div>
       )}
-      {!d ? <p className="card text-sm text-gray-600">Chargement…</p> : !d.echanges.length ? <p className="card text-sm text-gray-600">Aucun échange dans cette liste.</p> : (
-        <div className="space-y-2">
+      {/* ONGLETS PAR ÉTAT (propriétaire, 10/12/2026 : « place des onglets en fonction des types de messages ») :
+          chaque onglet porte sa pastille (nombre d'échanges) ; « À traiter » en premier, « Tous » en dernier. */}
+      {d && (
+        <div role="tablist" aria-label="Échanges par état" className="flex gap-1 overflow-x-auto border-b border-gray-200">
+          {[...Object.entries(ONGLETS), ["", "Tous"]].map(([cle, libelle]) => {
+            const n = cle ? (d.totaux[cle] || 0) : Object.values(d.totaux).reduce((a, b) => a + b, 0);
+            const actif = filtre === cle;
+            return (
+              <button key={cle || "tous"} type="button" role="tab" aria-selected={actif} onClick={() => setFiltre(cle)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 px-3 py-2 text-sm font-semibold ${actif ? "border-ocre bg-orange-50 text-nuit" : "border-transparent text-gray-600 hover:bg-gray-50"}`}>
+                {libelle}
+                <span className={`rounded-full px-1.5 text-xs tabular-nums ${cle === "a_traiter" && n > 0 ? "bg-ocre text-white" : "bg-gray-200 text-gray-800"}`}>{nombre(n)}</span>
+              </button>);
+          })}
+        </div>
+      )}
+      {!d ? <p className="card text-sm text-gray-600">Chargement…</p> : !d.echanges.length ? <p className="card text-sm text-gray-600">Aucun échange dans cet onglet.</p> : (
+        // BLOC À DÉFILEMENT : la liste garde une hauteur fixe (70 % de l'écran) avec sa propre barre de défilement,
+        // la page d'administration ne s'allonge plus avec le nombre de messages.
+        <div className="max-h-[70vh] space-y-2 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50/50 p-2" role="tabpanel">
           {d.echanges.map((e) => (
             // Un échange déjà traité (envoyé, ignoré, masqué) reste visible dans « Tous » mais grisé, pour le distinguer d'un échange à traiter
-            <article key={e.id} className={`card space-y-2 text-sm ${e.etat !== "a_traiter" && e.etat !== "echec" ? "opacity-60" : ""}`}>
+            <article key={e.id} className={`card space-y-2 text-sm ${filtre === "" && e.etat !== "a_traiter" && e.etat !== "echec" ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
                 <b>{e.type === "message" ? "Message privé" : `Commentaire${e.nom ? ` de ${e.nom}` : ""}`}</b>
@@ -159,8 +175,8 @@ export default function AssistantFacebook({ surChangement }) {
                 {e.categorie && <span className="badge bg-blue-50 text-blue-900">{CATEGORIES[e.categorie] || e.categorie}</span>}
                 {e.besoin_humain && <span className="badge bg-red-100 text-red-900">Un humain doit répondre</span>}
               </div>
-              <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-2 [overflow-wrap:anywhere]">{e.texte}</p>
-              {e.reponse && <p className="whitespace-pre-wrap rounded-lg border-l-4 border-ocre bg-orange-50 p-2 [overflow-wrap:anywhere]"><b>{e.etat === "envoye" ? "Réponse envoyée" : "Réponse proposée"} :</b> {e.reponse}</p>}
+              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-2 [overflow-wrap:anywhere]">{e.texte}</p>
+              {e.reponse && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border-l-4 border-ocre bg-orange-50 p-2 [overflow-wrap:anywhere]"><b>{e.etat === "envoye" ? "Réponse envoyée" : "Réponse proposée"} :</b> {e.reponse}</p>}
               {e.erreur && <p className="text-red-700">{e.erreur}</p>}
               {/* Toujours disponible, quel que soit l'état : traiter une demande de suppression des données */}
               {e.auteur && <button type="button" className="btn-outline btn-sm text-red-700" onClick={() => setAEffacer(e)}><Trash2 className="h-4 w-4" aria-hidden="true" />Effacer Les Données De Cette Personne</button>}
