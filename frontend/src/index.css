@@ -67,3 +67,7 @@ tr[aria-selected="true"] [class*="text-"]:not(.badge):not(button):not(a) { color
    n'est PAS rogné par un cadre qui défile s'il n'est pas lui-même positionné : il élargissait toute la page (bande vide à droite, page déplaçable de côté).
    Tout cadre qui défile en largeur devient donc le repère de ses éléments absolus : ils restent DANS le cadre. */
 .overflow-x-auto, .overflow-auto { position: relative; }
+
+/* Barre du haut fixe (lot 77) : un lien vers une ancre (#suppression…) ne doit pas cacher le titre visé sous la barre */
+html { scroll-padding-top: 5.5rem; }
+@media (max-width: 639px) { html { scroll-padding-top: 9.5rem; } }
