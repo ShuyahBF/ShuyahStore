@@ -101,7 +101,9 @@ export default function Layout() {
   const quitter = async () => { toast.info("Déconnexion en cours…"); await deconnecter(); toast.succes("Vous êtes déconnecté"); naviguer("/"); };
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-nuit text-white">
+      {/* BARRE FIXE (propriétaire, 10/12/2026 : « la barre n'est pas rendue fixe ») : reste en haut de l'écran pendant le défilement ;
+          z-40 : au-dessus du contenu, sous les fenêtres (z-60) et les messages (z-100). */}
+      <header className="sticky top-0 z-40 bg-nuit text-white shadow-md print:static">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 font-display text-xl font-bold"><Store className="h-7 w-7 text-ocre-clair" aria-hidden="true" /><span>Shuyah<span className="text-ocre-clair">Store</span></span></Link>
           <nav className="order-3 flex w-full gap-1 overflow-x-auto text-sm sm:order-none sm:w-auto" aria-label="Menu principal">
