@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Database, Globe, MessageCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { Database, Globe, MessageCircle, MessageCircleMore, ShieldCheck, Trash2 } from "lucide-react";
+import { MESSENGER } from "@/lib/adresses";
 
 // POLITIQUE DE CONFIDENTIALITÉ (lot 69, 10/12/2026) : exigée par Meta pour la vérification de l'application (« App Review ») de l'assistant
 // Messenger et commentaires Facebook, et utile à tous les visiteurs. Français (/confidentialite) et anglais (/en/privacy).
@@ -36,9 +37,9 @@ const T = {
     suppTitre: "Supprimer vos données",
     supp: ["Vous pouvez demander à tout moment l'accès, la correction ou la suppression de vos données :",
       "• sur WhatsApp, en écrivant « SUPPRIMER MES DONNÉES » à Liluvine (+226 25 65 81 65) ;",
-      "• ou en envoyant ce même message à la Page Facebook ShuyahStore sur Messenger.",
+      "• ou en envoyant ce même message à la Page Facebook ShuyahStore sur Messenger (m.me/shuyahstore).",
       "Indiquez ce qui vous concerne (compte, messages Facebook, formulaire). Nous supprimons vos données dans un délai de 30 jours et vous confirmons la suppression par le même canal. Les messages Facebook sont de toute façon effacés automatiquement au bout d'un an."],
-    ecrire: "Écrire à Liluvine sur WhatsApp", accueil: "Retour au catalogue",
+    ecrire: "Écrire à Liluvine sur WhatsApp", messenger: "Écrire sur Messenger", accueil: "Retour au catalogue",
   },
   en: {
     titre: "Privacy policy", maj: `Updated on ${MAJ}`, autre: "Version française", autreLien: "/confidentialite",
@@ -64,9 +65,9 @@ const T = {
     suppTitre: "Delete your data",
     supp: ["You can ask at any time to access, correct or delete your data:",
       "• on WhatsApp, by writing “DELETE MY DATA” to Liluvine (+226 25 65 81 65);",
-      "• or by sending the same message to the ShuyahStore Facebook Page on Messenger.",
+      "• or by sending the same message to the ShuyahStore Facebook Page on Messenger (m.me/shuyahstore).",
       "Tell us what concerns you (account, Facebook messages, form). We delete your data within 30 days and confirm the deletion through the same channel. Facebook messages are deleted automatically after one year in any case."],
-    ecrire: "Write to Liluvine on WhatsApp", accueil: "Back to the catalogue",
+    ecrire: "Write to Liluvine on WhatsApp", messenger: "Write on Messenger", accueil: "Back to the catalogue",
   },
 };
 
@@ -96,7 +97,11 @@ export default function Confidentialite({ langue = "fr" }) {
       <section id="suppression" className="card space-y-2 border-2 border-primary/30">
         <h2 className="flex items-center gap-2 text-lg font-semibold"><Trash2 className="h-5 w-5 text-primary" aria-hidden="true" />{t.suppTitre}</h2>
         {t.supp.map((x) => <p key={x}>{x}</p>)}
+        <div className="flex flex-wrap gap-2">
         <a className="btn-primary inline-flex" href={LILUVINE} rel="noopener noreferrer"><MessageCircle className="h-4 w-4" aria-hidden="true" />{t.ecrire}</a>
+        {/* Même demande possible par Messenger, auprès de la Page ShuyahStore */}
+        <a className="btn-outline inline-flex" href={MESSENGER} target="_blank" rel="noopener noreferrer"><MessageCircleMore className="h-4 w-4" aria-hidden="true" />{t.messenger}</a>
+        </div>
       </section>
       <p><Link className="underline" to="/">{t.accueil}</Link></p>
     </article>
