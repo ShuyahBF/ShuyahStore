@@ -68,7 +68,7 @@ export default function AssistantFacebook({ surChangement }) {
 
   const ignorer = async (e) => {
     toast.info("Classement en cours…");
-    try { await apiClient.post(`/admin/messenger/${encodeURIComponent(e.id)}/ignorer`); toast.succes("Échange ignoré"); await charger(); surChangement?.(); }
+    try { await apiClient.post(`/admin/messenger/${encodeURIComponent(e.id)}/ignorer`); toast.succes("Échange ignoré : il quitte la liste « À traiter »"); await charger(); surChangement?.(); }
     catch (err) { toast.erreur(messageErreur(err, "Action impossible")); }
   };
 
@@ -126,7 +126,8 @@ export default function AssistantFacebook({ surChangement }) {
       {!d ? <p className="card text-sm text-gray-600">Chargement…</p> : !d.echanges.length ? <p className="card text-sm text-gray-600">Aucun échange dans cette liste.</p> : (
         <div className="space-y-2">
           {d.echanges.map((e) => (
-            <article key={e.id} className="card space-y-2 text-sm">
+            // Un échange déjà traité (envoyé, ignoré, masqué) reste visible dans « Tous » mais grisé, pour le distinguer d'un échange à traiter
+            <article key={e.id} className={`card space-y-2 text-sm ${e.etat !== "a_traiter" && e.etat !== "echec" ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
                 <b>{e.type === "message" ? "Message privé" : `Commentaire${e.nom ? ` de ${e.nom}` : ""}`}</b>
@@ -141,7 +142,8 @@ export default function AssistantFacebook({ surChangement }) {
               {e.etat !== "envoye" && e.etat !== "masque" && (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-primary btn-sm" onClick={() => { setEdition(e); setTexte(e.reponse || ""); }}><Send className="h-4 w-4" aria-hidden="true" />Répondre</button>
-                  <button type="button" className="btn-outline btn-sm" onClick={() => ignorer(e)}><EyeOff className="h-4 w-4" aria-hidden="true" />Ignorer</button>
+                  {/* « Ignorer » n'apparaît plus sur un échange déjà ignoré (avant : bouton toujours présent, l'action semblait sans effet) */}
+                  {e.etat !== "ignore" && <button type="button" className="btn-outline btn-sm" onClick={() => ignorer(e)}><EyeOff className="h-4 w-4" aria-hidden="true" />Ignorer</button>}
                 </div>)}
             </article>))}
         </div>
