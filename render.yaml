@@ -49,6 +49,12 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY   # SECRET (lot 24) : lecture automatique de la CNIB à l'inscription ; sans clé, toute CNIB passe en revue humaine
         sync: false
+      - key: META_APP_SECRET    # SECRET (lot 65) : secret de l'application Meta (signature du webhook Messenger)
+        sync: false
+      - key: META_VERIFY_TOKEN  # (lot 65) mot de passe du webhook, recopié dans Meta → Webhooks
+        sync: false
+      - key: META_SYSTEM_TOKEN  # SECRET (lot 65) : jeton de l'utilisateur système « Claude ShuyahStore »
+        sync: false
       - key: LILUVINE_WA_URL    # ex. https://api.sawalismartsystems.com/api/webhook/liluvine-send
         sync: false
       - key: LILUVINE_WA_HMAC   # clé HMAC de l'émetteur « shuyahstore » (secret)

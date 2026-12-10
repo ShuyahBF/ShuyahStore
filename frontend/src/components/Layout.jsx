@@ -63,7 +63,11 @@ export default function Layout() {
   useEffect(() => {
     if (user?.role !== "admin") { setNouveaux(0); return undefined; }
     let actif = true;
-    const lire = () => apiClient.get("/admin/interesses/compteur").then(({ data }) => { if (actif) setNouveaux(data.nouveaux || 0); }).catch(() => {});
+    // Somme : personnes intéressées « nouvelles » + messages / commentaires Facebook « à traiter » (une lecture en échec compte pour 0)
+    const lire = () => Promise.all([
+      apiClient.get("/admin/interesses/compteur").then(({ data }) => data.nouveaux || 0).catch(() => 0),
+      apiClient.get("/admin/messenger/compteur").then(({ data }) => data.a_traiter || 0).catch(() => 0),
+    ]).then(([a, b]) => { if (actif) setNouveaux(a + b); });
     lire();
     const minuterie = setInterval(lire, 30000);
     window.addEventListener("interesses-maj", lire);               // envoyé par l'écran « Personnes intéressées »
@@ -74,7 +78,7 @@ export default function Layout() {
     ...(dansApplication() ? [{ vers: "/mes-applications", libelle: "mes applications", Picto: Smartphone }] : []),   // application Android seulement
     { vers: "/verifier", libelle: "vérifier un fichier", Picto: FileSearch },
     { vers: "/developpeur", libelle: "espace développeur", Picto: Code2 },
-    ...(user?.role === "admin" ? [{ vers: "/admin", libelle: "administration", Picto: ShieldCheck, pastille: nouveaux, aide: "personne(s) intéressée(s) à contacter" }] : []),
+    ...(user?.role === "admin" ? [{ vers: "/admin", libelle: "administration", Picto: ShieldCheck, pastille: nouveaux, aide: "élément(s) à traiter : personnes intéressées et messages Facebook" }] : []),
   ];
   const quitter = async () => { toast.info("Déconnexion en cours…"); await deconnecter(); toast.succes("Vous êtes déconnecté"); naviguer("/"); };
   return (

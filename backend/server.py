@@ -19,7 +19,7 @@ import version_plateforme
 from config import get_settings
 from db import db, ensure_indexes, remplir_dates_publication
 from outils import adresse_ip, iso
-from routes import admin, auth, avis, cnib as routes_cnib, catalogue, developpeur, google, interesses, partage, passkeys, retours_sawali, sauvegardes, statistiques as routes_statistiques
+from routes import admin, auth, avis, cnib as routes_cnib, catalogue, developpeur, google, interesses, messenger as routes_messenger, partage, passkeys, retours_sawali, sauvegardes, statistiques as routes_statistiques
 from securite import hash_password
 
 settings = get_settings()
@@ -38,6 +38,9 @@ for module in (auth, google, routes_cnib, passkeys, catalogue, avis, developpeur
 # Personnes intéressées : formulaire public + écran d'administration (deux routeurs dans le même module)
 api.include_router(interesses.router)
 api.include_router(interesses.admin)
+# Assistant de la Page Facebook : webhook de Meta (public, signé) + écran d'administration
+api.include_router(routes_messenger.router)
+api.include_router(routes_messenger.admin)
 
 
 @api.get("/health")

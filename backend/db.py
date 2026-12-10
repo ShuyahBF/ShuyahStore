@@ -82,6 +82,11 @@ async def ensure_indexes() -> None:
     await db.interesses.create_index("whatsapp", unique=True)
     await db.interesses.create_index([("etat", 1), ("cree_le", -1)])
     await db.interesses.create_index("expire", expireAfterSeconds=0)
+    # Assistant de la Page Facebook : un document par message / commentaire reçu (Meta peut renvoyer le même), effacé après 1 an
+    await db.messenger.create_index("id", unique=True)
+    await db.messenger.create_index([("etat", 1), ("recu_le", -1)])
+    await db.messenger.create_index([("auteur", 1), ("recu_le", -1)])
+    await db.messenger.create_index("expire", expireAfterSeconds=0)
     await db.passkeys.create_index("credential_id", unique=True)
     await db.passkeys.create_index("user_id")
     await db.defis.create_index("id", unique=True)
