@@ -273,3 +273,71 @@ async def masquer_commentaire(comment_id: str) -> dict:
         return {"ok": r.status_code == 200, "erreur": None if r.status_code == 200 else _erreur_meta(r)}
     except Exception as e:
         return {"ok": False, "erreur": f"Meta injoignable ({type(e).__name__})"}
+
+
+# ------------------------------------------------------------------ diagnostic et abonnement de la Page (lot 66)
+
+PERMISSIONS_UTILES = ("pages_messaging", "pages_manage_metadata", "pages_read_engagement", "pages_read_user_content", "pages_manage_engagement",
+                      "pages_show_list", "ads_management", "ads_read", "business_management")
+CHAMPS_ABONNES = ("messages", "feed")
+
+
+async def diagnostic() -> dict:
+    """Contrôle la liaison avec Meta SANS jamais rendre un jeton : validité et expiration du jeton système, autorisations accordées,
+    accès à la Page (son jeton se déduit-il ?), abonnement de la Page à l'application (champs messages et feed).
+    Rend une liste d'étapes { nom, ok, detail }."""
+    s = get_settings()
+    etapes: list[dict] = []
+    jeton_systeme = s.meta_system_token.strip()
+    if not jeton_systeme:
+        return {"ok": False, "etapes": [{"nom": "Jeton système", "ok": False, "detail": "META_SYSTEM_TOKEN absent dans Render"}]}
+    try:
+        async with httpx.AsyncClient(timeout=DELAI_META_S, transport=_transport) as c:
+            # 1. Le jeton se décrit lui-même : valide ? expiration ? autorisations ?
+            r = await c.get(_graph("debug_token"), params={"input_token": jeton_systeme, "access_token": jeton_systeme})
+            d = (r.json().get("data") or {}) if r.status_code == 200 else {}
+            if r.status_code != 200 or not d.get("is_valid"):
+                etapes.append({"nom": "Jeton système", "ok": False, "detail": _erreur_meta(r) if r.status_code != 200 else "Jeton invalide ou expiré"})
+                return {"ok": False, "etapes": etapes}
+            expire = d.get("expires_at") or 0
+            jours = int((expire - time.time()) / 86400) if expire else None
+            etapes.append({"nom": "Jeton système", "ok": True,
+                           "detail": "valide, sans expiration" if not expire else f"valide, expire dans {jours} jour(s)", "expire_dans_jours": jours})
+            accordees = set(d.get("scopes") or [])
+            manquantes = [p for p in PERMISSIONS_UTILES if p not in accordees]
+            etapes.append({"nom": "Autorisations", "ok": not [p for p in manquantes if p.startswith("pages_")],
+                           "detail": "toutes accordées" if not manquantes else "manquantes : " + ", ".join(manquantes)})
+            # 2. Accès à la Page : nom + jeton de la Page (jamais renvoyé)
+            r = await c.get(_graph(s.meta_page_id.strip()), params={"fields": "name,access_token", "access_token": jeton_systeme})
+            page = r.json() if r.status_code == 200 else {}
+            jeton = page.get("access_token")
+            etapes.append({"nom": "Page", "ok": bool(jeton), "detail": f"« {page.get('name', '?')} » accessible" if jeton else _erreur_meta(r)})
+            if not jeton:
+                return {"ok": False, "etapes": etapes}
+            _cache_jeton_page["v"] = (time.monotonic(), jeton)
+            # 3. La Page est-elle abonnée à l'application, avec les bons champs ?
+            r = await c.get(_graph(f"{s.meta_page_id.strip()}/subscribed_apps"), params={"access_token": jeton})
+            apps = (r.json().get("data") or []) if r.status_code == 200 else []
+            champs = set()
+            for a in apps:
+                champs.update(a.get("subscribed_fields") or [])
+            manque = [f for f in CHAMPS_ABONNES if f not in champs]
+            etapes.append({"nom": "Abonnement de la Page", "ok": r.status_code == 200 and not manque,
+                           "detail": _erreur_meta(r) if r.status_code != 200 else ("messages et commentaires reçus" if not manque else "à faire : " + ", ".join(manque))})
+    except Exception as e:
+        etapes.append({"nom": "Meta", "ok": False, "detail": f"Meta injoignable ({type(e).__name__})"})
+    return {"ok": all(e["ok"] for e in etapes), "etapes": etapes}
+
+
+async def abonner_page() -> dict:
+    """Abonne la Page ShuyahStore à l'application pour les champs « messages » et « feed » (équivaut à l'étape faite dans Meta)."""
+    jeton = await jeton_page()
+    if not jeton:
+        return {"ok": False, "erreur": "Jeton de la Page indisponible"}
+    try:
+        async with httpx.AsyncClient(timeout=DELAI_META_S, transport=_transport) as c:
+            r = await c.post(_graph(f"{get_settings().meta_page_id.strip()}/subscribed_apps"), params={"access_token": jeton},
+                             data={"subscribed_fields": ",".join(CHAMPS_ABONNES)})
+        return {"ok": r.status_code == 200 and bool(r.json().get("success")), "erreur": None if r.status_code == 200 else _erreur_meta(r)}
+    except Exception as e:
+        return {"ok": False, "erreur": f"Meta injoignable ({type(e).__name__})"}
