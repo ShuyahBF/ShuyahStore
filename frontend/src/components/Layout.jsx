@@ -101,7 +101,7 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="bg-nuit text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 font-display text-xl font-bold"><Store className="h-7 w-7 text-ocre-clair" aria-hidden="true" /><span>Shuyah<span className="text-ocre-clair">Store</span></span></Link>
           <nav className="order-3 flex w-full gap-1 overflow-x-auto text-sm sm:order-none sm:w-auto" aria-label="Menu principal">
             {liens.map(({ vers, libelle, Picto, fin, pastille, aide }) => (
@@ -110,7 +110,7 @@ export default function Layout() {
                 {pastille > 0 && <span className="ml-0.5 rounded-full bg-ocre px-1.5 text-xs font-bold tabular-nums text-white" aria-label={`${pastille} ${aide}`}>{pastille > 99 ? "99+" : pastille}</span>}</NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2 text-sm">
+          <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">
             {user ? (<>
               <NavLink to="/compte" className={({ isActive }) => `inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold ${isActive ? "bg-white text-nuit" : "text-white/90 hover:bg-white/10"}`} title={user.nom}><UserRound className="h-4 w-4" aria-hidden="true" />{titreMenu("mon compte")}</NavLink>
               <button type="button" onClick={quitter} className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 px-3 py-2 font-semibold hover:bg-white/10"><LogOut className="h-4 w-4" aria-hidden="true" />{titreMenu("déconnexion")}</button>
