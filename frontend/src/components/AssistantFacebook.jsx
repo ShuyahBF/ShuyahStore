@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from "react";
+import { Bot, CheckCircle2, Copy, EyeOff, MessageSquare, RefreshCw, Send, XCircle } from "lucide-react";
+import Modal from "@/components/Modal";
+import { useToast } from "@/components/Toast";
+import { apiClient, messageErreur } from "@/lib/api";
+import { dateHeure, nombre } from "@/lib/format";
+
+// ADMINISTRATION — ASSISTANT DE LA PAGE FACEBOOK (Messenger + commentaires, lot 65).
+// Mode (Arrêt / Brouillon / Automatique), état de la configuration (sans aucune valeur secrète), échanges reçus,
+// envoi d'une réponse corrigée (fenêtre), ou « Ignorer ».
+
+const MODES = { arret: "Arrêt (aucune réponse)", brouillon: "Brouillon (je valide chaque réponse)", auto: "Automatique (réponse immédiate)" };
+const ETATS = { a_traiter: "À traiter", envoye: "Envoyé", ignore: "Ignoré", echec: "Échec", masque: "Masqué (spam)" };
+const COULEUR = { a_traiter: "bg-orange-100 text-orange-900", envoye: "bg-emerald-100 text-emerald-900", ignore: "bg-gray-200 text-gray-800",
+  echec: "bg-red-100 text-red-900", masque: "bg-purple-100 text-purple-900" };
+const CATEGORIES = { question: "Question", prospect: "Prospect", humain: "Humain requis", spam: "Spam", remerciement: "Remerciement", autre: "Autre" };
+
+export default function AssistantFacebook({ surChangement }) {
+  const toast = useToast();
+  const [d, setD] = useState(null);                 // { mode, configuration, echanges, totaux, adresse_webhook }
+  const [filtre, setFiltre] = useState("a_traiter");
+  const [edition, setEdition] = useState(null);     // échange dont on prépare la réponse (fenêtre)
+  const [texte, setTexte] = useState("");
+  const [occupe, setOccupe] = useState(false);
+
+  const charger = useCallback(async (annonce = false) => {
+    if (annonce) toast.info("Actualisation des messages Facebook en cours…");
+    try {
+      const { data } = await apiClient.get("/admin/messenger", { params: { etat: filtre } });
+      setD(data);
+      if (annonce) toast.succes(`Relu : ${data.echanges.length} échange(s)`);
+    } catch (err) { toast.erreur(messageErreur(err, "Lecture des messages Facebook impossible")); }
+  }, [filtre, toast]);
+  useEffect(() => { charger(); }, [charger]);
+
+  const changerMode = async (mode) => {
+    toast.info("Changement du mode de l'assistant en cours…");
+    try { await apiClient.put("/admin/messenger/mode", { mode }); toast.succes(`Assistant : ${MODES[mode]}`); await charger(); }
+    catch (err) { toast.erreur(messageErreur(err, "Changement impossible")); }
+  };
+
+  const envoyer = async () => {
+    setOccupe(true); toast.info("Envoi de la réponse à Facebook en cours…");
+    try {
+      await apiClient.post(`/admin/messenger/${encodeURIComponent(edition.id)}/envoyer`, { texte });
+      toast.succes("Réponse envoyée"); setEdition(null); await charger(); surChangement?.();
+    } catch (err) { toast.erreur(messageErreur(err, "Envoi impossible")); } finally { setOccupe(false); }
+  };
+
+  const ignorer = async (e) => {
+    toast.info("Classement en cours…");
+    try { await apiClient.post(`/admin/messenger/${encodeURIComponent(e.id)}/ignorer`); toast.succes("Échange ignoré"); await charger(); surChangement?.(); }
+    catch (err) { toast.erreur(messageErreur(err, "Action impossible")); }
+  };
+
+  const copierAdresse = async () => {
+    try { await navigator.clipboard.writeText(d.adresse_webhook); toast.succes("Adresse copiée"); } catch { toast.erreur("Copie impossible : sélectionnez l'adresse"); }
+  };
+
+  const c = d?.configuration || {};
+  const pret = c.secret_application && c.jeton_verification && c.jeton;
+  return (
+    <section className="space-y-2" data-testid="assistant-facebook">
+      <h2 className="flex items-center gap-2 text-lg font-bold"><Bot className="h-5 w-5 text-primary" aria-hidden="true" />Messenger Et Commentaires Facebook</h2>
+      {d && (
+        <div className="card space-y-3 text-sm">
+          {/* État de la configuration : seulement « saisi / manquant », jamais une valeur */}
+          <div className="flex flex-wrap gap-2">
+            {[["Secret de l'application", c.secret_application], ["Jeton de vérification", c.jeton_verification], ["Jeton d'accès", c.jeton], ["IA", c.ia]].map(([libelle, ok]) => (
+              <span key={libelle} className={`badge ${ok ? "bg-emerald-100 text-emerald-900" : "bg-red-100 text-red-900"}`}>
+                {ok ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <XCircle className="h-3.5 w-3.5" aria-hidden="true" />}{libelle} : {ok ? "saisi" : "manquant"}</span>))}
+            <span className="badge bg-blue-100 text-blue-900">Page {c.page_id || "—"} · Graph {c.version_graph}</span>
+          </div>
+          {!pret && <p className="text-amber-800">L'assistant ne peut pas encore répondre : saisissez dans Render les variables manquantes (META_APP_SECRET, META_VERIFY_TOKEN, META_SYSTEM_TOKEN).</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">Adresse du webhook (à saisir dans Meta) :</span>
+            <code className="break-all rounded bg-gray-100 px-2 py-1">{d.adresse_webhook}</code>
+            <button type="button" className="btn-outline btn-sm" onClick={copierAdresse}><Copy className="h-4 w-4" aria-hidden="true" />Copier</button>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div><label className="label" htmlFor="fb-mode">Mode de l'assistant</label>
+              <select id="fb-mode" className="input" value={d.mode} onChange={(e) => changerMode(e.target.value)}>
+                {Object.entries(MODES).map(([cle, libelle]) => <option key={cle} value={cle}>{libelle}</option>)}
+              </select></div>
+            <div><label className="label" htmlFor="fb-filtre">Échanges affichés</label>
+              <select id="fb-filtre" className="input" value={filtre} onChange={(e) => setFiltre(e.target.value)}>
+                <option value="">Tous</option>{Object.entries(ETATS).map(([cle, libelle]) => <option key={cle} value={cle}>{libelle} ({nombre(d.totaux[cle] || 0)})</option>)}
+              </select></div>
+            <button type="button" className="btn-outline" onClick={() => charger(true)}><RefreshCw className="h-4 w-4" aria-hidden="true" />Actualiser</button>
+          </div>
+        </div>
+      )}
+      {!d ? <p className="card text-sm text-gray-600">Chargement…</p> : !d.echanges.length ? <p className="card text-sm text-gray-600">Aucun échange dans cette liste.</p> : (
+        <div className="space-y-2">
+          {d.echanges.map((e) => (
+            <article key={e.id} className="card space-y-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+                <b>{e.type === "message" ? "Message privé" : `Commentaire${e.nom ? ` de ${e.nom}` : ""}`}</b>
+                <span className="text-gray-600">{dateHeure(e.recu_le)}</span>
+                <span className={`badge ${COULEUR[e.etat] || ""}`}>{ETATS[e.etat] || e.etat}</span>
+                {e.categorie && <span className="badge bg-blue-50 text-blue-900">{CATEGORIES[e.categorie] || e.categorie}</span>}
+                {e.besoin_humain && <span className="badge bg-red-100 text-red-900">Un humain doit répondre</span>}
+              </div>
+              <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-2 [overflow-wrap:anywhere]">{e.texte}</p>
+              {e.reponse && <p className="whitespace-pre-wrap rounded-lg border-l-4 border-ocre bg-orange-50 p-2 [overflow-wrap:anywhere]"><b>{e.etat === "envoye" ? "Réponse envoyée" : "Réponse proposée"} :</b> {e.reponse}</p>}
+              {e.erreur && <p className="text-red-700">{e.erreur}</p>}
+              {e.etat !== "envoye" && e.etat !== "masque" && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-primary btn-sm" onClick={() => { setEdition(e); setTexte(e.reponse || ""); }}><Send className="h-4 w-4" aria-hidden="true" />Répondre</button>
+                  <button type="button" className="btn-outline btn-sm" onClick={() => ignorer(e)}><EyeOff className="h-4 w-4" aria-hidden="true" />Ignorer</button>
+                </div>)}
+            </article>))}
+        </div>
+      )}
+      <Modal ouvert={!!edition} titre={edition?.type === "message" ? "Répondre en message privé" : "Répondre au commentaire (public)"} onFermer={() => setEdition(null)}>
+        <p className="mb-2 rounded-lg bg-gray-50 p-2 text-sm [overflow-wrap:anywhere]">{edition?.texte}</p>
+        <label className="label" htmlFor="fb-texte">Réponse</label>
+        <textarea id="fb-texte" className="input min-h-[8rem]" maxLength={900} value={texte} onChange={(e) => setTexte(e.target.value)} />
+        <p className="mt-1 text-xs text-gray-600">{texte.length} / 900 · Messenger : réponse possible dans les 24 h qui suivent le message de la personne.</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn-outline" onClick={() => setEdition(null)}>Annuler</button>
+          <button type="button" className="btn-primary" disabled={occupe || !texte.trim()} onClick={envoyer}><Send className="h-4 w-4" aria-hidden="true" />Envoyer La Réponse</button>
+        </div>
+      </Modal>
+    </section>
+  );
+}

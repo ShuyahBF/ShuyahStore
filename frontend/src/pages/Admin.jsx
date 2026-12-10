@@ -6,6 +6,7 @@ import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Co
 import Modal from "@/components/Modal";
 import RevueCnib from "@/components/RevueCnib";
 import Interesses from "@/components/Interesses";
+import AssistantFacebook from "@/components/AssistantFacebook";
 import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient, lienApk, messageErreur } from "@/lib/api";
@@ -248,6 +249,9 @@ export default function Admin() {
 
       {/* Personnes intéressées (formulaire du site) : à contacter, état, export CSV ; prévient la pastille du menu à chaque changement */}
       <Interesses surChangement={() => window.dispatchEvent(new Event("interesses-maj"))} />
+
+      {/* Assistant de la Page Facebook : messages privés et commentaires, mode, réponses à valider (même pastille du menu) */}
+      <AssistantFacebook surChangement={() => window.dispatchEvent(new Event("interesses-maj"))} />
 
       {/* Toutes les applications : recommander, suspendre, autoriser un nouveau certificat */}
       <section className="space-y-2">

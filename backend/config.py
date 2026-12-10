@@ -61,6 +61,16 @@ class Settings(BaseSettings):
     liluvine_wa_emetteur: str = "shuyahstore"  # code de l'émetteur créé dans SAWALI (pas secret)
     # Numéros WhatsApp de l'équipe prévenus à chaque nouvelle personne intéressée (séparés par des virgules ; vide = pas d'alerte). Pas secret.
     interesses_alerte_whatsapp: str = ""
+    # --- Assistant de la Page Facebook (Messenger + commentaires, lot 65) ---
+    meta_app_secret: str = ""                 # SECRET de l'application Meta : vérifie la signature des envois de Meta (jamais affiché)
+    meta_verify_token: str = ""               # mot de passe choisi par le propriétaire, recopié dans Meta (abonnement du webhook)
+    meta_system_token: str = ""               # SECRET : jeton de l'utilisateur système « Claude ShuyahStore » (le jeton de la Page en est déduit)
+    meta_page_token: str = ""                 # SECRET facultatif : jeton de la Page saisi directement (sinon déduit du précédent)
+    meta_page_id: str = "1583559888164092"    # identifiant de la Page ShuyahStore (pas secret)
+    meta_graph_version: str = "v23.0"         # version de l'API Graph de Meta
+    messenger_mode: str = "brouillon"         # mode par défaut : arret | brouillon (validation par l'administrateur) | auto
+    messenger_modele: str = "claude-haiku-5-5"   # modèle d'IA pour rédiger les réponses (rapide)
+    api_publique: str = "https://api.shuyahstore.store"   # adresse publique de l'API (affichée pour configurer le webhook dans Meta)
     indicatif_defaut: str = "226"             # un numéro local de 8 chiffres reçoit cet indicatif (Burkina Faso)
     # Code WhatsApp exigé à la connexion : « auto » = si WhatsApp est configuré ET que le compte a un numéro vérifié ; « non » = jamais (dépannage) ; « oui » = idem auto
     otp_connexion_whatsapp: str = "auto"
