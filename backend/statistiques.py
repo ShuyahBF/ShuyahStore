@@ -65,12 +65,16 @@ async def serie_quotidienne(app_id: str, jours: int = JOURS_SERIE, fin: Optional
     installations = dict.fromkeys(liste, 0)
     desinstallations = dict.fromkeys(liste, 0)
     ecartes = 0
-    async for t in db.telechargements.find({"app_id": app_id, "jour": {"$gte": debut}}, {"_id": 0, "jour": 1, "compte": 1, "ecarte": 1}):
+    # Les deux lectures partent EN PARALLÈLE (règle 7) : la base est loin du serveur, chaque aller-retour coûte ~140 ms
+    lignes_telechargements, lignes_installations = await asyncio.gather(
+        db.telechargements.find({"app_id": app_id, "jour": {"$gte": debut}}, {"_id": 0, "jour": 1, "compte": 1, "ecarte": 1}).to_list(None),
+        db.installations.find({"app_id": app_id}, {"_id": 0, "depuis": 1, "installee": 1, "maj_le": 1}).to_list(None))
+    for t in lignes_telechargements:
         if t.get("ecarte"):
             ecartes += 1
         elif t.get("compte", True) and t["jour"] in telechargements:      # ancienne ligne sans « compte » = déjà comptée
             telechargements[t["jour"]] += 1
-    async for i in db.installations.find({"app_id": app_id}, {"_id": 0, "depuis": 1, "installee": 1, "maj_le": 1}):
+    for i in lignes_installations:
         jour = str(i.get("depuis") or "")[:10]
         if jour in installations:
             installations[jour] += 1
@@ -93,7 +97,12 @@ def tendance(valeurs: list[int]) -> dict:
 # ----------------------------------------------------------------------------------------------------------------------
 async def analyser_app(a: dict, serie: Optional[dict] = None) -> dict:
     """Indicateurs d'une application : rapidité de validation, rythme et ancienneté des mises à jour, avis, désinstallations, tendance."""
-    versions = await db.versions.find({"app_id": a["id"]}, SANS_ID).sort("version_code", 1).to_list(500)
+    # Versions, avis et série quotidienne lus EN PARALLÈLE (avant : l'un après l'autre, 4 allers-retours vers la base au lieu d'un ou deux)
+    async def _serie() -> dict:
+        return serie or await serie_quotidienne(a["id"])
+    versions, avis, serie = await asyncio.gather(
+        db.versions.find({"app_id": a["id"]}, SANS_ID).sort("version_code", 1).to_list(500),
+        db.avis.find({"app_id": a["id"]}, {"_id": 0, "note": 1}).to_list(None), _serie())
     publiees = [v for v in versions if v.get("publie_le") and v.get("statut") in ("publiee", "archivee")]
     maintenant = datetime.now(timezone.utc)
     # Rapidité de validation : délai entre le dépôt et la publication
@@ -105,12 +114,11 @@ async def analyser_app(a: dict, serie: Optional[dict] = None) -> dict:
     jours_depuis = int((maintenant - derniere).total_seconds() // 86400) if derniere else None
     # Avis : répartition des notes
     repartition = dict.fromkeys(range(1, 6), 0)
-    async for av in db.avis.find({"app_id": a["id"]}, {"_id": 0, "note": 1}):
+    for av in avis:
         if av.get("note") in repartition:
             repartition[av["note"]] += 1
     installations, desinstallations = a.get("installations") or 0, a.get("desinstallations") or 0
     taux_desinstallation = round(desinstallations / installations, 2) if installations else None
-    serie = serie or await serie_quotidienne(a["id"])
     r = {
         "id": a["id"], "nom": a["nom"], "paquet": a["paquet"], "statut": a["statut"],
         "version_courante": (a.get("version_courante") or {}).get("version_nom"),

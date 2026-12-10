@@ -16,6 +16,7 @@ Effacement automatique après 1 an (index TTL sur `expire`).
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 from datetime import timedelta
@@ -148,11 +149,12 @@ class Envoi(BaseModel):
 @admin.get("")
 async def tableau(etat: str = Query("", max_length=20)):
     filtre = {"etat": etat} if etat else {}
-    echanges = await db.messenger.find(filtre, CHAMPS_ECRAN).sort("recu_le", -1).to_list(300)
-    totaux: dict[str, int] = {}
-    async for d in db.messenger.find({}, {"_id": 0, "etat": 1}):
-        totaux[d.get("etat", "—")] = totaux.get(d.get("etat", "—"), 0) + 1
-    return {"mode": await mode_actuel(), "configuration": messenger.etat_configuration(), "echanges": echanges, "totaux": totaux,
+    # Échanges, totaux par état et mode lus EN PARALLÈLE (règle 7) : un aller-retour vers la base au lieu de trois
+    echanges, par_etat, mode = await asyncio.gather(
+        db.messenger.find(filtre, CHAMPS_ECRAN).sort("recu_le", -1).to_list(300),
+        db.messenger.aggregate([{"$group": {"_id": "$etat", "n": {"$sum": 1}}}]).to_list(None), mode_actuel())
+    totaux = {(d["_id"] or "—"): d["n"] for d in par_etat}
+    return {"mode": mode, "configuration": messenger.etat_configuration(), "echanges": echanges, "totaux": totaux,
             "adresse_webhook": f"{str(get_settings().api_publique or '').rstrip('/')}/api/meta/webhook"}
 
 

@@ -25,6 +25,7 @@ Les deux envois partent APRÈS la réponse (tâche de fond) : le visiteur n'atte
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import hmac
@@ -194,8 +195,9 @@ CHAMPS_ECRAN = {"_id": 0, "ip": 0, "expire": 0}
 async def lister(etat: str = Query("", max_length=20)):
     """Toutes les fiches (les plus récentes d'abord) + totaux par état, par intérêt et par source."""
     filtre = {"etat": etat} if etat in ETATS else {}
-    fiches = await db.interesses.find(filtre, CHAMPS_ECRAN).sort("cree_le", -1).to_list(5000)
-    toutes = await db.interesses.find({}, {"_id": 0, "etat": 1, "interet": 1, "source": 1}).to_list(20000)
+    # Les deux lectures partent EN PARALLÈLE (règle 7)
+    fiches, toutes = await asyncio.gather(db.interesses.find(filtre, CHAMPS_ECRAN).sort("cree_le", -1).to_list(5000),
+                                          db.interesses.find({}, {"_id": 0, "etat": 1, "interet": 1, "source": 1}).to_list(20000))
     def compter(cle: str) -> dict:
         totaux: dict[str, int] = {}
         for f in toutes:

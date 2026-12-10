@@ -112,8 +112,8 @@ async def publier_version(v: dict, a: dict) -> None:
 async def analyses():
     """Analyses de TOUTES les applications : rythme et ancienneté des mises à jour, rapidité de validation, avis, désinstallations, points d'attention."""
     apps = await db.applications.find({}, SANS_ID).to_list(1000)
-    series = await asyncio.gather(*[statistiques.serie_quotidienne(a["id"]) for a in apps])
-    bilans = await asyncio.gather(*[statistiques.analyser_app(a, s) for a, s in zip(apps, series)])
+    # Une seule vague parallèle : chaque analyse lit elle-même sa série, ses versions et ses avis en parallèle (avant : deux vagues successives)
+    bilans = await asyncio.gather(*[statistiques.analyser_app(a) for a in apps])
     return {"apps": [{**b, "developpeur": a.get("nom_developpeur")} for a, b in zip(apps, bilans)]}
 
 

@@ -50,12 +50,23 @@ export default function Admin() {
 
   const charger = useCallback(async (annonce = false) => {
     if (annonce) toast.info("Actualisation de l'administration en cours…");
-    try {
-      // Les trois lectures partent EN MÊME TEMPS ; une section lente ne bloque pas les autres
-      const [tableau, liste, lents, reglages, ana, dv] = await Promise.all([apiClient.get("/admin/tableau"), apiClient.get("/admin/apps"), apiClient.get("/admin/appels-lents"), apiClient.get("/admin/parametres"), apiClient.get("/admin/analyses"), apiClient.get("/admin/developpeurs-actifs")]);
-      setAnalyses(ana.data.apps); setDevs(dv.data.developpeurs); setT(tableau.data); setApps(liste.data.apps.map((x) => ({ ...x, version_nom: x.version_courante?.version_nom || "", publie_le: x.version_courante?.publie_le || "" }))); setRoutes(lents.data.routes); setParams(reglages.data); setNbVersions(String(reglages.data.versions_conservees));
-      if (annonce) toast.succes(`Relu : ${tableau.data.en_attente.length} version(s) à valider, ${tableau.data.signalements.length} signalement(s), ${liste.data.apps.length} application(s)`);
-    } catch (err) { toast.erreur(messageErreur(err, "Administration indisponible")); }
+    // Les six lectures partent EN MÊME TEMPS et chaque section s'affiche DÈS QUE sa réponse arrive (avant : la page attendait
+    // la plus lente, les analyses, 2 à 3 s). Une section en échec n'empêche plus les autres de s'afficher.
+    const lire = (adresse, appliquer) => apiClient.get(adresse).then((r) => { appliquer(r.data); return r.data; });
+    const resultats = await Promise.allSettled([
+      lire("/admin/tableau", (d) => setT(d)),
+      lire("/admin/apps", (d) => setApps(d.apps.map((x) => ({ ...x, version_nom: x.version_courante?.version_nom || "", publie_le: x.version_courante?.publie_le || "" })))),
+      lire("/admin/appels-lents", (d) => setRoutes(d.routes)),
+      lire("/admin/parametres", (d) => { setParams(d); setNbVersions(String(d.versions_conservees)); }),
+      lire("/admin/analyses", (d) => setAnalyses(d.apps)),
+      lire("/admin/developpeurs-actifs", (d) => setDevs(d.developpeurs)),
+    ]);
+    const echec = resultats.find((r) => r.status === "rejected");
+    if (echec) toast.erreur(messageErreur(echec.reason, "Une partie de l'administration est indisponible"));
+    else if (annonce) {
+      const [tableau, liste] = resultats.map((r) => r.value);
+      toast.succes(`Relu : ${tableau.en_attente.length} version(s) à valider, ${tableau.signalements.length} signalement(s), ${liste.apps.length} application(s)`);
+    }
   }, [toast]);
   useEffect(() => { if (user?.role === "admin") charger(); }, [user, charger]);
 
@@ -202,7 +213,7 @@ export default function Admin() {
       {/* Analyses : rythme et ancienneté des mises à jour, rapidité de validation, avis, désinstallations (elles AIDENT la décision, elles ne décident pas) */}
       <section className="space-y-2">
         <h2 className="flex items-center gap-2 text-lg font-bold"><BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" />Analyses des applications</h2>
-        {!analyses?.length ? <p className="card text-sm text-gray-600">Aucune application à analyser.</p> : (
+        {analyses === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !analyses.length ? <p className="card text-sm text-gray-600">Aucune application à analyser.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
             <table className="table">
               <thead><tr><ThTri cle="nom" {...triAnalyses}>Application</ThTri><ThTri cle="developpeur" {...triAnalyses}>Développeur</ThTri>
@@ -230,7 +241,7 @@ export default function Admin() {
       {/* Développeurs les plus actifs : publications, installations de leurs applications, partages de ShuyahStore (points) */}
       <section className="space-y-2" data-testid="devs-actifs">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />Développeurs les plus actifs</h2>
-        {!devs?.length ? <p className="card text-sm text-gray-600">Aucun développeur actif pour le moment.</p> : (
+        {devs === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !devs.length ? <p className="card text-sm text-gray-600">Aucun développeur actif pour le moment.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
             <table className="table">
               <thead><tr><ThTri cle="nom" {...triDevs}>Développeur</ThTri><ThTri cle="applications" {...triDevs} droite>Applications publiées</ThTri><ThTri cle="publications" {...triDevs} droite>Publications</ThTri>
@@ -256,7 +267,7 @@ export default function Admin() {
       {/* Toutes les applications : recommander, suspendre, autoriser un nouveau certificat */}
       <section className="space-y-2">
         <h2 className="text-lg font-bold">Toutes les applications</h2>
-        {!apps?.length ? <p className="card text-sm text-gray-600">Aucune application.</p> : (
+        {apps === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !apps.length ? <p className="card text-sm text-gray-600">Aucune application.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
             <table className="table">
               <thead><tr><ThTri cle="nom" {...triApps}>Application</ThTri><ThTri cle="nom_developpeur" {...triApps}>Développeur</ThTri><ThTri cle="statut" {...triApps}>État</ThTri>
@@ -281,7 +292,7 @@ export default function Admin() {
       {/* Appels les plus lents (règle 7) */}
       <section className="space-y-2">
         <h2 className="text-lg font-bold">Appels les plus lents du serveur</h2>
-        {!routes?.length ? <p className="card text-sm text-gray-600">Pas encore de mesure.</p> : (
+        {routes === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !routes.length ? <p className="card text-sm text-gray-600">Pas encore de mesure.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
             <table className="table">
               <thead><tr><ThTri cle="route" {...triRoutes}>Route</ThTri><ThTri cle="appels" {...triRoutes} droite>Appels</ThTri><ThTri cle="moyenne_ms" {...triRoutes} droite>Moyenne (ms)</ThTri>
