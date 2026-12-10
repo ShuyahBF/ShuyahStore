@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import NouvelleVersionBandeau from "@/components/NouvelleVersionBandeau";
 import BoutonMisesAJour from "@/components/BoutonMisesAJour";   // lot 10 : petit rond « mises à jour » (application Android)
-import { Code2, FileSearch, LayoutGrid, LogIn, LogOut, ShieldCheck, Smartphone, Store, UserRound } from "lucide-react";
+import { Code2, Facebook, FileSearch, LayoutGrid, LogIn, LogOut, MessageCircleMore, ShieldCheck, Smartphone, Store, UserRound } from "lucide-react";
+import { MESSENGER, PAGE_FACEBOOK } from "@/lib/adresses";
 import { ExigerWhatsApp } from "@/components/NumeroWhatsApp";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
@@ -130,7 +131,11 @@ export default function Layout() {
       <footer className="border-t border-gray-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-gray-600">
           <span>ShuyahStore — le magasin d'applications africain. Aucune commission, aucun compte exigé pour télécharger.</span>
-          <span className="flex flex-wrap items-center gap-3"><Link className="underline" to="/confidentialite">Confidentialité</Link><EtatServeur /><span data-testid="version">{libelleVersion()}</span></span>
+          <span className="flex flex-wrap items-center gap-3">
+            {/* Page Facebook et conversation Messenger avec ShuyahStore (s'ouvrent dans un nouvel onglet) */}
+            <a className="inline-flex items-center gap-1 underline" href={PAGE_FACEBOOK} target="_blank" rel="noopener noreferrer"><Facebook className="h-3.5 w-3.5" aria-hidden="true" />Facebook</a>
+            <a className="inline-flex items-center gap-1 underline" href={MESSENGER} target="_blank" rel="noopener noreferrer"><MessageCircleMore className="h-3.5 w-3.5" aria-hidden="true" />Messenger</a>
+            <Link className="underline" to="/confidentialite">Confidentialité</Link><EtatServeur /><span data-testid="version">{libelleVersion()}</span></span>
         </div>
       </footer>
     </div>

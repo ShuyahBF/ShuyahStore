@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { CheckCircle2, Download, Globe, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Download, Globe, MessageCircle, MessageCircleMore, Send, ShieldCheck } from "lucide-react";
+import { MESSENGER } from "@/lib/adresses";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
 
@@ -26,7 +27,7 @@ const T = {
     accord: "J'accepte que ShuyahStore me contacte sur WhatsApp au sujet de ShuyahStore. Je peux répondre STOP à tout moment pour ne plus recevoir de messages.",
     envoyer: "Envoyer", envoi: "Envoi en cours…", ok: "Merci ! Vos informations sont enregistrées",
     merciTitre: "Merci, c'est noté !", merci: "Liluvine vous écrira sur WhatsApp. Vous pouvez déjà installer ShuyahStore :",
-    apk: "Télécharger l'APK", site: "Voir le catalogue", lilu: "Écrire à Liluvine", liluMsg: "Bonjour Liluvine, je viens de m'inscrire sur ShuyahStore.",
+    apk: "Télécharger l'APK", site: "Voir le catalogue", lilu: "Écrire à Liluvine", messenger: "Écrire sur Messenger", liluMsg: "Bonjour Liluvine, je viens de m'inscrire sur ShuyahStore.",
     confidentialite: "Vos informations servent uniquement à vous recontacter au sujet de ShuyahStore. Elles ne sont jamais vendues ni partagées, et sont effacées après 2 ans (ou plus tôt sur simple demande à Liluvine).",
     autreLangue: "English version", autreLien: "/en/interested",
   },
@@ -38,7 +39,7 @@ const T = {
     accord: "I agree that ShuyahStore may contact me on WhatsApp about ShuyahStore. I can reply STOP at any time to stop receiving messages.",
     envoyer: "Send", envoi: "Sending…", ok: "Thank you! Your details have been saved",
     merciTitre: "Thank you, we've got it!", merci: "Liluvine will message you on WhatsApp. You can already install ShuyahStore:",
-    apk: "Download the APK", site: "Browse the catalogue", lilu: "Message Liluvine", liluMsg: "Hello Liluvine, I just signed up on ShuyahStore.",
+    apk: "Download the APK", site: "Browse the catalogue", lilu: "Message Liluvine", messenger: "Message us on Messenger", liluMsg: "Hello Liluvine, I just signed up on ShuyahStore.",
     confidentialite: "Your details are only used to contact you about ShuyahStore. They are never sold or shared, and are deleted after 2 years (or sooner on request to Liluvine).",
     autreLangue: "Version française", autreLien: "/interesse",
   },
@@ -86,6 +87,8 @@ export default function Interesse({ langue = "fr" }) {
           <a className="btn-primary w-full" href={fini.lien}><Download className="h-4 w-4" aria-hidden="true" />{t.apk}</a>
           <Link className="btn-bleu w-full" to="/"><Globe className="h-4 w-4" aria-hidden="true" />{t.site}</Link>
           <a className="btn-vert w-full" href={`${LILUVINE}?text=${encodeURIComponent(t.liluMsg)}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-4 w-4" aria-hidden="true" />{t.lilu}</a>
+          {/* Autre canal : la Page Facebook ShuyahStore sur Messenger (assistant de la Page) */}
+          <a className="btn-outline w-full" href={MESSENGER} target="_blank" rel="noopener noreferrer"><MessageCircleMore className="h-4 w-4" aria-hidden="true" />{t.messenger}</a>
         </div>
       </div>
     </div>
