@@ -46,3 +46,34 @@ export function doitSonner(avant, apres) {
   if (!avant) return false;                       // première lecture : on ne connaît pas encore l'état précédent
   return Object.keys(apres).some((cle) => (apres[cle] || 0) > (avant[cle] || 0));
 }
+
+// ── NOTIFICATION DU SYSTÈME (propriétaire, 10/12/2026 : « s'il travaille sur Claude par exemple ? ») ──
+// Le bip s'entend même quand l'onglet est en arrière-plan, mais ne dit pas QUOI regarder.
+// La notification de Windows / Android (bandeau dans le coin de l'écran) apparaît par-dessus les autres applications.
+// Le navigateur exige une autorisation, demandée une seule fois au premier clic de l'administrateur.
+
+/** Demande l'autorisation d'afficher des notifications, au premier clic (les navigateurs refusent une demande sans geste). */
+export function armerNotifications() {
+  if (typeof window === "undefined" || !("Notification" in window)) return;   // navigateur sans notifications
+  if (Notification.permission !== "default") return;                           // déjà accepté ou refusé : on ne redemande pas
+  const demander = () => { try { Notification.requestPermission(); } catch { /* ignoré */ } };
+  window.addEventListener("pointerdown", demander, { once: true });
+}
+
+/** Affiche une notification du système SEULEMENT si l'onglet n'est pas regardé (sinon le message à l'écran suffit). */
+export function notifier(titre, corps) {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return false;
+    if (Notification.permission !== "granted" || document.visibilityState === "visible") return false;
+    // tag : une nouvelle alerte REMPLACE la précédente au lieu d'empiler les bandeaux
+    const n = new Notification(titre, { body: corps, tag: "shuyahstore-admin", renotify: true });
+    n.onclick = () => { window.focus(); n.close(); };                          // clic : retour sur l'onglet ShuyahStore
+    return true;
+  } catch { return false; }
+}
+
+/** Titre de l'onglet avec le nombre d'éléments à traiter, ex. « (2) ShuyahStore » : visible dans la barre des onglets. */
+export function titreAvecCompteur(titre, nombre) {
+  const sansCompteur = String(titre || "").replace(/^\(\d+\)\s*/, "");          // retire un ancien « (n) »
+  return nombre > 0 ? `(${nombre}) ${sansCompteur}` : sansCompteur;
+}

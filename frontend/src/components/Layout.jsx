@@ -6,7 +6,7 @@ import { Code2, FileSearch, LayoutGrid, LogIn, LogOut, ShieldCheck, Smartphone, 
 import { ExigerWhatsApp } from "@/components/NumeroWhatsApp";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
-import { armerSon, bip, doitSonner } from "@/lib/bip";
+import { armerNotifications, armerSon, bip, doitSonner, notifier, titreAvecCompteur } from "@/lib/bip";
 import { apiClient } from "@/lib/api";
 import { titreMenu } from "@/lib/format";
 import { dansApplication } from "@/lib/pontAndroid";
@@ -66,6 +66,7 @@ export default function Layout() {
     let actif = true;
     let precedent = null;                                        // compteurs de la lecture précédente (bip seulement s'ils augmentent)
     armerSon();                                                   // le navigateur n'autorise le son qu'après un premier clic sur la page
+    armerNotifications();                                         // autorisation des notifications Windows / Android (demandée une fois)
     // Somme : personnes intéressées « nouvelles » + messages / commentaires Facebook « à traiter » (une lecture en échec compte pour 0)
     const lire = () => Promise.all([
       apiClient.get("/admin/interesses/compteur").then(({ data }) => data.nouveaux || 0).catch(() => 0),
@@ -76,15 +77,18 @@ export default function Layout() {
       // BIP sur TOUTES les pages (le cadre est commun) dès qu'un nouveau message Facebook ou une nouvelle personne intéressée arrive
       if (doitSonner(precedent, compteurs)) {
         bip();
-        toast.info(b > (precedent?.messenger || 0) ? "Nouveau message Facebook à traiter" : "Nouvelle personne intéressée");
+        const texte = b > (precedent?.messenger || 0) ? "Nouveau message Facebook à traiter" : "Nouvelle personne intéressée";
+        toast.info(texte);
+        notifier("ShuyahStore · " + texte, "Ouvrez l'administration pour le traiter.");   // seulement si l'onglet est caché
       }
       precedent = compteurs;
       setNouveaux(a + b);
+      document.title = titreAvecCompteur(document.title, a + b);  // « (2) ShuyahStore » dans la barre des onglets
     });
     lire();
     const minuterie = setInterval(lire, 15000);                 // toutes les 15 s (avant : 30 s)
     window.addEventListener("interesses-maj", lire);               // envoyé par l'écran « Personnes intéressées »
-    return () => { actif = false; clearInterval(minuterie); window.removeEventListener("interesses-maj", lire); };
+    return () => { actif = false; clearInterval(minuterie); window.removeEventListener("interesses-maj", lire); document.title = titreAvecCompteur(document.title, 0); };
   }, [user?.role, toast]);
   const liens = [
     { vers: "/", libelle: "catalogue", Picto: LayoutGrid, fin: true },

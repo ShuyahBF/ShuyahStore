@@ -8,3 +8,12 @@ assert.equal(doitSonner({ messenger: 3, interesses: 1 }, { messenger: 4, interes
 assert.equal(doitSonner({ messenger: 3, interesses: 1 }, { messenger: 3, interesses: 2 }), true, "nouvelle personne intéressée");
 assert.equal(doitSonner({ messenger: 3, interesses: 1 }, { messenger: 2, interesses: 1 }), false, "un message traité : pas de bip");
 console.log("bip : OK");
+
+// Titre de l'onglet avec compteur (lot 72) : ajoute, remplace et retire « (n) » sans jamais l'empiler
+{
+  const { titreAvecCompteur } = await import("../src/lib/bip.js");
+  assert.equal(titreAvecCompteur("ShuyahStore", 2), "(2) ShuyahStore");
+  assert.equal(titreAvecCompteur("(2) ShuyahStore", 5), "(5) ShuyahStore");
+  assert.equal(titreAvecCompteur("(5) ShuyahStore", 0), "ShuyahStore");
+  console.log("titreAvecCompteur : OK");
+}
