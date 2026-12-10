@@ -113,7 +113,7 @@ export default function Layout() {
       <footer className="border-t border-gray-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-gray-600">
           <span>ShuyahStore — le magasin d'applications africain. Aucune commission, aucun compte exigé pour télécharger.</span>
-          <span className="flex flex-wrap items-center gap-3"><EtatServeur /><span data-testid="version">{libelleVersion()}</span></span>
+          <span className="flex flex-wrap items-center gap-3"><Link className="underline" to="/confidentialite">Confidentialité</Link><EtatServeur /><span data-testid="version">{libelleVersion()}</span></span>
         </div>
       </footer>
     </div>

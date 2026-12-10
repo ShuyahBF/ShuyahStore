@@ -191,6 +191,16 @@ async def ignorer(echange_id: str):
     return {"ok": True}
 
 
+@admin.delete("/auteur/{auteur}")
+async def effacer_auteur(auteur: str):
+    """Demande de suppression des données (politique de confidentialité, section « Supprimer vos données ») : efface TOUS les échanges
+    (messages et commentaires) d'une même personne, identifiée par son identifiant Meta propre à la Page. Rend le nombre d'échanges effacés."""
+    r = await db.messenger.delete_many({"auteur": auteur})
+    if not r.deleted_count:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Aucun échange pour cette personne")
+    return {"effaces": r.deleted_count}
+
+
 @admin.get("/diagnostic")
 async def diagnostic():
     """« Tester la connexion à Meta » : jeton, autorisations, Page, abonnement (aucun jeton n'est renvoyé)."""

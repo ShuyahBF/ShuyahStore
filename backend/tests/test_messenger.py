@@ -249,3 +249,17 @@ def test_diagnostic_jeton_invalide(client, admin, meta_diag):
     meta_diag["valide"] = False
     d = client.get("/api/admin/messenger/diagnostic", headers=admin).json()
     assert d["ok"] is False and d["etapes"][0]["detail"] == "Jeton invalide ou expiré"
+
+
+def test_effacer_les_donnees_d_une_personne(client, admin, meta):
+    """Demande de suppression des données (lot 69) : tous les échanges de la personne disparaissent ; réservé à l'administrateur."""
+    client.put("/api/admin/messenger/mode", headers=admin, json={"mode": "brouillon"})
+    charge = message()
+    mid = charge["entry"][0]["messaging"][0]["message"]["mid"]
+    auteur = charge["entry"][0]["messaging"][0]["sender"]["id"]
+    assert envoyer_webhook(client, charge).json()["recus"] == 1
+    assert client.delete(f"/api/admin/messenger/auteur/{auteur}").status_code == 401        # sans session : refusé
+    r = client.delete(f"/api/admin/messenger/auteur/{auteur}", headers=admin)
+    assert r.status_code == 200 and r.json()["effaces"] >= 1
+    assert not [e for e in client.get("/api/admin/messenger", headers=admin).json()["echanges"] if e["id"] == mid]
+    assert client.delete(f"/api/admin/messenger/auteur/{auteur}", headers=admin).status_code == 404   # plus rien à effacer

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bot, CheckCircle2, Copy, EyeOff, Link2, MessageSquare, PlugZap, RefreshCw, Send, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, Copy, EyeOff, Link2, MessageSquare, PlugZap, RefreshCw, Send, Trash2, XCircle } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
@@ -22,6 +22,7 @@ export default function AssistantFacebook({ surChangement }) {
   const [edition, setEdition] = useState(null);     // échange dont on prépare la réponse (fenêtre)
   const [texte, setTexte] = useState("");
   const [occupe, setOccupe] = useState(false);
+  const [aEffacer, setAEffacer] = useState(null);  // échange dont on efface TOUTES les données de la personne (demande de suppression), fenêtre de confirmation
   const [diag, setDiag] = useState(null);          // résultat de « Tester la connexion à Meta » : { ok, etapes[] }
 
   // Le SERVEUR contrôle la liaison avec Meta (jeton, autorisations, Page, abonnement) ; aucun jeton n'arrive jusqu'ici
@@ -64,6 +65,15 @@ export default function AssistantFacebook({ surChangement }) {
       await apiClient.post(`/admin/messenger/${encodeURIComponent(edition.id)}/envoyer`, { texte });
       toast.succes("Réponse envoyée"); setEdition(null); await charger(); surChangement?.();
     } catch (err) { toast.erreur(messageErreur(err, "Envoi impossible")); } finally { setOccupe(false); }
+  };
+
+  // Demande de suppression des données (page Confidentialité) : efface tous les messages et commentaires de cette personne
+  const effacer = async () => {
+    setOccupe(true); toast.info("Effacement des données de cette personne en cours…");
+    try {
+      const r = await apiClient.delete(`/admin/messenger/auteur/${encodeURIComponent(aEffacer.auteur)}`);
+      toast.succes(`Données effacées : ${r.data.effaces} échange(s)`); setAEffacer(null); await charger(); surChangement?.();
+    } catch (err) { toast.erreur(messageErreur(err, "Effacement impossible")); } finally { setOccupe(false); }
   };
 
   const ignorer = async (e) => {
@@ -139,6 +149,8 @@ export default function AssistantFacebook({ surChangement }) {
               <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-2 [overflow-wrap:anywhere]">{e.texte}</p>
               {e.reponse && <p className="whitespace-pre-wrap rounded-lg border-l-4 border-ocre bg-orange-50 p-2 [overflow-wrap:anywhere]"><b>{e.etat === "envoye" ? "Réponse envoyée" : "Réponse proposée"} :</b> {e.reponse}</p>}
               {e.erreur && <p className="text-red-700">{e.erreur}</p>}
+              {/* Toujours disponible, quel que soit l'état : traiter une demande de suppression des données */}
+              {e.auteur && <button type="button" className="btn-outline btn-sm text-red-700" onClick={() => setAEffacer(e)}><Trash2 className="h-4 w-4" aria-hidden="true" />Effacer Les Données De Cette Personne</button>}
               {e.etat !== "envoye" && e.etat !== "masque" && (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-primary btn-sm" onClick={() => { setEdition(e); setTexte(e.reponse || ""); }}><Send className="h-4 w-4" aria-hidden="true" />Répondre</button>
@@ -156,6 +168,14 @@ export default function AssistantFacebook({ surChangement }) {
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button type="button" className="btn-outline" onClick={() => setEdition(null)}>Annuler</button>
           <button type="button" className="btn-primary" disabled={occupe || !texte.trim()} onClick={envoyer}><Send className="h-4 w-4" aria-hidden="true" />Envoyer La Réponse</button>
+        </div>
+      </Modal>
+      <Modal ouvert={!!aEffacer} titre="Effacer les données de cette personne" onFermer={() => setAEffacer(null)}>
+        <p className="text-sm">Tous les messages et commentaires reçus de cette personne, avec les réponses, seront <b>définitivement effacés</b> de ShuyahStore.
+          À utiliser pour une demande de suppression des données. Ce qui est publié sur Facebook n'est pas touché.</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn-outline" onClick={() => setAEffacer(null)}>Annuler</button>
+          <button type="button" className="btn-primary" disabled={occupe} onClick={effacer}><Trash2 className="h-4 w-4" aria-hidden="true" />Effacer Définitivement</button>
         </div>
       </Modal>
     </section>
