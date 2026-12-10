@@ -187,3 +187,18 @@ async def ignorer(echange_id: str):
     if not r.matched_count:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Échange introuvable")
     return {"ok": True}
+
+
+@admin.get("/diagnostic")
+async def diagnostic():
+    """« Tester la connexion à Meta » : jeton, autorisations, Page, abonnement (aucun jeton n'est renvoyé)."""
+    return await messenger.diagnostic()
+
+
+@admin.post("/abonner")
+async def abonner():
+    """Abonne la Page aux messages et aux commentaires (bouton de l'administration)."""
+    r = await messenger.abonner_page()
+    if not r["ok"]:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, r["erreur"] or "Abonnement refusé par Meta")
+    return {"ok": True}

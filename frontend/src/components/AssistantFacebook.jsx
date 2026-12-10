@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Bot, CheckCircle2, Copy, EyeOff, MessageSquare, RefreshCw, Send, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, Copy, EyeOff, Link2, MessageSquare, PlugZap, RefreshCw, Send, XCircle } from "lucide-react";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
@@ -22,6 +22,25 @@ export default function AssistantFacebook({ surChangement }) {
   const [edition, setEdition] = useState(null);     // échange dont on prépare la réponse (fenêtre)
   const [texte, setTexte] = useState("");
   const [occupe, setOccupe] = useState(false);
+  const [diag, setDiag] = useState(null);          // résultat de « Tester la connexion à Meta » : { ok, etapes[] }
+
+  // Le SERVEUR contrôle la liaison avec Meta (jeton, autorisations, Page, abonnement) ; aucun jeton n'arrive jusqu'ici
+  const tester = async () => {
+    setOccupe(true); toast.info("Test de la connexion à Meta en cours…");
+    try {
+      const { data } = await apiClient.get("/admin/messenger/diagnostic");
+      setDiag(data);
+      if (data.ok) toast.succes("Connexion à Meta : tout est prêt"); else toast.erreur("Connexion à Meta : une étape est à corriger");
+    } catch (err) { toast.erreur(messageErreur(err, "Test impossible")); } finally { setOccupe(false); }
+  };
+
+  // Abonne la Page ShuyahStore aux messages et aux commentaires, puis refait le test
+  const abonner = async () => {
+    setOccupe(true); toast.info("Abonnement de la Page en cours…");
+    try { await apiClient.post("/admin/messenger/abonner"); toast.succes("Page abonnée aux messages et commentaires"); }
+    catch (err) { toast.erreur(messageErreur(err, "Abonnement refusé par Meta")); } finally { setOccupe(false); }
+    await tester();
+  };
 
   const charger = useCallback(async (annonce = false) => {
     if (annonce) toast.info("Actualisation des messages Facebook en cours…");
@@ -77,6 +96,20 @@ export default function AssistantFacebook({ surChangement }) {
             <code className="break-all rounded bg-gray-100 px-2 py-1">{d.adresse_webhook}</code>
             <button type="button" className="btn-outline btn-sm" onClick={copierAdresse}><Copy className="h-4 w-4" aria-hidden="true" />Copier</button>
           </div>
+          {/* Test de la liaison avec Meta, étape par étape */}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-bleu" disabled={occupe} onClick={tester}><PlugZap className="h-4 w-4" aria-hidden="true" />Tester La Connexion À Meta</button>
+            {diag && diag.etapes.some((e) => e.nom === "Abonnement de la Page" && !e.ok) && diag.etapes.some((e) => e.nom === "Page" && e.ok) && (
+              <button type="button" className="btn-primary" disabled={occupe} onClick={abonner}><Link2 className="h-4 w-4" aria-hidden="true" />Abonner La Page</button>)}
+          </div>
+          {diag && (
+            <ul className="space-y-1" data-testid="diagnostic-meta">
+              {diag.etapes.map((e) => (
+                <li key={e.nom} className="flex items-start gap-2">
+                  {e.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />}
+                  <span><b>{e.nom}</b> : {e.detail}</span>
+                </li>))}
+            </ul>)}
           <div className="flex flex-wrap items-end gap-2">
             <div><label className="label" htmlFor="fb-mode">Mode de l'assistant</label>
               <select id="fb-mode" className="input" value={d.mode} onChange={(e) => changerMode(e.target.value)}>

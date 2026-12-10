@@ -203,3 +203,49 @@ def test_administration_reservee_et_configuration_sans_secret(client, admin, met
     _, entetes = compte()
     assert client.get("/api/admin/messenger", headers=entetes).status_code == 403
     assert client.put("/api/admin/messenger/mode", headers=admin, json={"mode": "n_importe"}).status_code == 422
+
+
+# ------------------------------------------------------------------ diagnostic et abonnement (lot 66)
+
+@pytest.fixture
+def meta_diag(monkeypatch):
+    """Meta simulé pour le diagnostic : `abonne` dit si la Page est déjà abonnée aux deux champs."""
+    etat = {"abonne": False, "valide": True, "expire": 0, "appels": []}
+
+    def repondre(req: httpx.Request) -> httpx.Response:
+        etat["appels"].append(str(req.url))
+        chemin = req.url.path
+        if chemin.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"is_valid": etat["valide"], "expires_at": etat["expire"],
+                                                       "scopes": list(messenger.PERMISSIONS_UTILES)}})
+        if chemin.endswith("/subscribed_apps") and req.method == "GET":
+            champs = ["messages", "feed"] if etat["abonne"] else []
+            return httpx.Response(200, json={"data": [{"id": "app", "subscribed_fields": champs}] if champs else []})
+        if chemin.endswith("/subscribed_apps") and req.method == "POST":
+            etat["abonne"] = True
+            return httpx.Response(200, json={"success": True})
+        return httpx.Response(200, json={"id": PAGE, "name": "ShuyahStore", "access_token": "jeton-page-test"})
+    s = get_settings()
+    monkeypatch.setattr(s, "meta_system_token", "jeton-systeme-test")
+    monkeypatch.setattr(s, "meta_page_id", PAGE)
+    monkeypatch.setattr(s, "meta_page_token", "")
+    monkeypatch.setattr(messenger, "_transport", httpx.MockTransport(repondre))
+    messenger._cache_jeton_page.clear()
+    return etat
+
+
+def test_diagnostic_puis_abonnement_sans_jamais_rendre_de_jeton(client, admin, meta_diag):
+    d = client.get("/api/admin/messenger/diagnostic", headers=admin).json()
+    noms = {e["nom"]: e for e in d["etapes"]}
+    assert noms["Jeton système"]["ok"] and "sans expiration" in noms["Jeton système"]["detail"]
+    assert noms["Page"]["ok"] and "ShuyahStore" in noms["Page"]["detail"]
+    assert not noms["Abonnement de la Page"]["ok"] and d["ok"] is False
+    assert "jeton-page-test" not in json.dumps(d) and "jeton-systeme-test" not in json.dumps(d)
+    assert client.post("/api/admin/messenger/abonner", headers=admin).status_code == 200
+    assert client.get("/api/admin/messenger/diagnostic", headers=admin).json()["ok"] is True
+
+
+def test_diagnostic_jeton_invalide(client, admin, meta_diag):
+    meta_diag["valide"] = False
+    d = client.get("/api/admin/messenger/diagnostic", headers=admin).json()
+    assert d["ok"] is False and d["etapes"][0]["detail"] == "Jeton invalide ou expiré"
