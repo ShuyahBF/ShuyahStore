@@ -14,7 +14,7 @@ export default function Modal({ ouvert, titre, onFermer, children, large = false
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" onClick={onFermer}>
       <div role="dialog" aria-modal="true" aria-label={titre}
-        className={`max-h-[85vh] max-h-[85dvh] w-full animate-slide-up overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5 ${large ? "sm:max-w-xl" : "sm:max-w-md"}`}
+        className={`max-h-[85vh] max-h-[85dvh] w-full animate-slide-up overflow-y-auto rounded-t-2xl border bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5 ${large ? "sm:max-w-xl" : "sm:max-w-md"}`}
         onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-4">
           <h2 className="text-lg font-bold">{titre}</h2>
