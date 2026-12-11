@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     meta_system_token: str = ""               # SECRET : jeton de l'utilisateur système « Claude ShuyahStore » (le jeton de la Page en est déduit)
     meta_page_token: str = ""                 # SECRET facultatif : jeton de la Page saisi directement (sinon déduit du précédent)
     meta_page_id: str = "1583559888164092"    # identifiant de la Page ShuyahStore (pas secret)
-    meta_graph_version: str = "v23.0"         # version de l'API Graph de Meta
+    meta_graph_version: str = "v27.0"         # version de l'API Graph de Meta (v27.0 depuis le lot 80, comme l'application Facebook)
     messenger_mode: str = "brouillon"         # mode par défaut : arret | brouillon (validation par l'administrateur) | auto
     messenger_modele: str = "claude-haiku-5-5"   # modèle d'IA pour rédiger les réponses (rapide)
     api_publique: str = "https://api.shuyahstore.store"   # adresse publique de l'API (affichée pour configurer le webhook dans Meta)
