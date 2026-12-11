@@ -83,6 +83,18 @@ async def recevoir(request: Request, taches: BackgroundTasks):
     return {"ok": True, "recus": len(evenements)}
 
 
+async def echanges_precedents(e: dict) -> list[dict]:
+    """Les 3 derniers échanges de la même personne (son texte, puis la réponse de la Page), du plus ancien au plus récent."""
+    historique = await db.messenger.find({"auteur": e["auteur"], "id": {"$ne": e["id"]}}, {"_id": 0, "texte": 1, "reponse": 1}) \
+        .sort("recu_le", -1).limit(3).to_list(3)
+    echanges = []
+    for h in reversed(historique):
+        echanges.append({"texte": h["texte"]})
+        if h.get("reponse"):
+            echanges.append({"texte": h["reponse"], "de_la_page": True})
+    return echanges
+
+
 async def traiter(e: dict) -> None:
     """Tâche de fond : enregistre l'échange (une seule fois), fait rédiger la réponse, puis l'envoie ou la garde en brouillon."""
     mode = await mode_actuel()
@@ -95,16 +107,10 @@ async def traiter(e: dict) -> None:
     if mode == "arret":
         await db.messenger.update_one({"id": e["id"]}, {"$set": {"etat": "ignore", "note": "assistant à l'arrêt"}})
         return
-    historique = await db.messenger.find({"auteur": e["auteur"], "id": {"$ne": e["id"]}}, {"_id": 0, "texte": 1, "reponse": 1}) \
-        .sort("recu_le", -1).limit(3).to_list(3)
-    echanges = []
-    for h in reversed(historique):
-        echanges.append({"texte": h["texte"]})
-        if h.get("reponse"):
-            echanges.append({"texte": h["reponse"], "de_la_page": True})
+    echanges = await echanges_precedents(e)
     proposition = await messenger.rediger(e, echanges)
     maj = {"categorie": proposition["categorie"], "langue": proposition["langue"], "besoin_humain": proposition["besoin_humain"],
-           "reponse": proposition["reponse"], "source": proposition["source"]}
+           "reponse": proposition["reponse"], "source": proposition["source"], "raison_repli": proposition.get("raison") or None}
     # Spam en commentaire : masqué (mode auto) ; jamais de réponse
     if proposition["categorie"] == "spam":
         if mode == "auto" and e["type"] == "commentaire":
@@ -181,6 +187,19 @@ async def envoyer(echange_id: str, data: Envoi):
     await db.messenger.update_one({"id": echange_id}, {"$set": {"etat": "envoye", "reponse": data.texte.strip(), "envoye_le": iso(),
                                                                "erreur": None, "par_admin": True}})
     return {"ok": True}
+
+
+@admin.post("/{echange_id}/rediger")
+async def refaire_proposition(echange_id: str):
+    """Lot 81 — « Refaire la proposition » : l'IA rédige de nouveau la réponse (rien n'est envoyé à Facebook)."""
+    f = await db.messenger.find_one({"id": echange_id}, CHAMPS_ECRAN)
+    if not f:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Échange introuvable")
+    p = await messenger.rediger(f, await echanges_precedents(f))
+    maj = {"categorie": p["categorie"], "langue": p["langue"], "besoin_humain": p["besoin_humain"], "reponse": p["reponse"],
+           "source": p["source"], "raison_repli": p.get("raison") or None}
+    await db.messenger.update_one({"id": echange_id}, {"$set": maj})
+    return maj
 
 
 @admin.post("/{echange_id}/ignorer")

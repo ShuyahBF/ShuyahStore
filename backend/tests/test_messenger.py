@@ -274,3 +274,34 @@ def test_effacer_les_donnees_d_une_personne(client, admin, meta):
     assert r.status_code == 200 and r.json()["effaces"] >= 1
     assert not [e for e in client.get("/api/admin/messenger", headers=admin).json()["echanges"] if e["id"] == mid]
     assert client.delete(f"/api/admin/messenger/auteur/{auteur}", headers=admin).status_code == 404   # plus rien à effacer
+
+
+# ------------------------------------------------------------------ lot 81 : réponse de secours expliquée, proposition refaite
+
+def test_lot81_json_avec_retour_a_la_ligne_accepte():
+    """Avant le lot 81, un retour à la ligne écrit tel quel dans la réponse de l'IA rendait le JSON illisible : réponse de secours."""
+    d = messenger.lire_json_ia('{"langue":"fr","categorie":"question","besoin_humain":false,"reponse":"Bonjour !\nAucun compte n\'est nécessaire."}')
+    assert d and d["source"] == "ia" and "Aucun compte" in d["reponse"]
+
+
+def test_lot81_raison_du_secours():
+    assert messenger.reponse_de_repli("Bonjour", "message", "clé d'IA absente")["raison"] == "clé d'IA absente"
+    assert messenger.reponse_de_repli("Bonjour", "message")["raison"] == ""
+
+
+def test_lot81_secours_explique_puis_proposition_refaite(client, admin, meta):
+    client.put("/api/admin/messenger/mode", headers=admin, json={"mode": "brouillon"})
+    meta["reponses_ia"].append("Désolé, je ne sais pas répondre en JSON.")            # 1re réponse de l'IA : illisible
+    charge = message("Peux t'on savoir comment s'inscrire sur ShuyahStore?")
+    mid = charge["entry"][0]["messaging"][0]["message"]["mid"]
+    envoyer_webhook(client, charge)
+    e = le(client, admin, mid)
+    assert e["source"] == "repli" and "illisible" in e["raison_repli"]
+    # « Refaire la proposition » : la 2e réponse de l'IA est lisible et remplace la réponse de secours (rien n'est envoyé)
+    meta["reponses_ia"].append('{"langue":"fr","categorie":"question","besoin_humain":false,"reponse":"Pas besoin de compte pour télécharger !"}')
+    r = client.post(f"/api/admin/messenger/{mid}/rediger", headers=admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["source"] == "ia"
+    e = le(client, admin, mid)
+    assert e["source"] == "ia" and e["raison_repli"] is None and "Pas besoin de compte" in e["reponse"]
+    assert not [a for a in meta["appels"] if "me/messages" in a["url"]]
