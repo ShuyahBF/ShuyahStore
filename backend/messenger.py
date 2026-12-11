@@ -152,8 +152,9 @@ def detecter_langue(texte: str) -> str:
     return "en" if len(mots & {"hello", "hi", "how", "what", "the", "is", "can", "i", "my", "app", "download", "please", "thanks", "you", "where"}) >= 2 else "fr"
 
 
-def reponse_de_repli(texte: str, type_: str) -> dict:
-    """Sans clé d'IA (ou si l'IA échoue) : réponse fixe qui oriente vers le formulaire et Liluvine, et demande un humain."""
+def reponse_de_repli(texte: str, type_: str, raison: str = "") -> dict:
+    """Sans clé d'IA (ou si l'IA échoue) : réponse fixe qui oriente vers le formulaire et Liluvine, et demande un humain.
+    Lot 81 : `raison` dit POURQUOI l'IA n'a pas répondu (affichée dans l'administration et journalisée)."""
     langue = detecter_langue(texte)
     if langue == "en":
         rep = (f"Thanks for your message! 🛡️ ShuyahStore is the African Android app store: apps checked before you install them. "
@@ -163,7 +164,9 @@ def reponse_de_repli(texte: str, type_: str) -> dict:
                f"Téléchargement : {LIEN_APK} · Une question : Liluvine sur WhatsApp {LILUVINE}")
     if type_ == "commentaire":
         rep = rep.split(" · ")[0] + (" 👉 " + LIEN_FORMULAIRE[langue])
-    return {"langue": langue, "categorie": "autre", "besoin_humain": True, "reponse": rep, "source": "repli"}
+    if raison:
+        log.warning("IA Messenger : réponse de secours (%s)", raison)
+    return {"langue": langue, "categorie": "autre", "besoin_humain": True, "reponse": rep, "source": "repli", "raison": raison}
 
 
 def lire_json_ia(texte: str) -> Optional[dict]:
@@ -172,7 +175,9 @@ def lire_json_ia(texte: str) -> Optional[dict]:
     if debut < 0 or fin <= debut:
         return None
     try:
-        d = json.loads(texte[debut:fin + 1])
+        # Lot 81 — strict=False : accepte les retours à la ligne écrits tels quels dans la réponse de l'IA
+        # (avant : JSON refusé en silence, et la personne recevait la réponse de secours au lieu de la vraie réponse)
+        d = json.loads(texte[debut:fin + 1], strict=False)
     except ValueError:
         return None
     if not isinstance(d, dict):
@@ -188,7 +193,7 @@ async def rediger(evenement: dict, historique: list[dict]) -> dict:
     """Fait rédiger la réponse par l'IA (fiche de connaissances + quelques messages précédents). Repli fixe si l'IA est absente ou échoue."""
     s = get_settings()
     if not s.anthropic_api_key.strip():
-        return reponse_de_repli(evenement["texte"], evenement["type"])
+        return reponse_de_repli(evenement["texte"], evenement["type"], "clé d'IA absente (ANTHROPIC_API_KEY)")
     contexte = "\n".join(f"- {'Page' if h.get('de_la_page') else 'Personne'} : {h['texte'][:300]}" for h in historique[-6:])
     demande = (f"FICHE :\n{FICHE}\nTYPE : {'commentaire public' if evenement['type'] == 'commentaire' else 'message privé Messenger'}\n"
                f"ÉCHANGES PRÉCÉDENTS :\n{contexte or '(aucun)'}\nNOUVEAU TEXTE DE LA PERSONNE :\n{evenement['texte']}")
@@ -198,13 +203,16 @@ async def rediger(evenement: dict, historique: list[dict]) -> dict:
             r = await c.post("https://api.anthropic.com/v1/messages", json=corps,
                              headers={"x-api-key": s.anthropic_api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         if r.status_code != 200:
-            log.warning("IA Messenger : réponse %s", r.status_code)
-            return reponse_de_repli(evenement["texte"], evenement["type"])
+            # Lot 81 — type d'erreur de l'API (ex. not_found_error pour un modèle inconnu), jamais la clé
+            try:
+                type_erreur = (r.json().get("error") or {}).get("type") or ""
+            except ValueError:
+                type_erreur = ""
+            return reponse_de_repli(evenement["texte"], evenement["type"], f"IA : erreur {r.status_code} {type_erreur}".strip())
         texte = "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
-        return lire_json_ia(texte) or reponse_de_repli(evenement["texte"], evenement["type"])
+        return lire_json_ia(texte) or reponse_de_repli(evenement["texte"], evenement["type"], "réponse de l'IA illisible (JSON attendu)")
     except Exception as e:   # réseau, délai, JSON : jamais d'exception vers l'appelant
-        log.warning("IA Messenger indisponible : %s", type(e).__name__)
-        return reponse_de_repli(evenement["texte"], evenement["type"])
+        return reponse_de_repli(evenement["texte"], evenement["type"], f"IA injoignable ({type(e).__name__})")
 
 
 # ------------------------------------------------------------------ appels à l'API Graph de Meta

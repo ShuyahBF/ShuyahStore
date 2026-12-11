@@ -91,6 +91,17 @@ export default function AssistantFacebook({ surChangement }) {
     } catch (err) { toast.erreur(messageErreur(err, "Effacement impossible")); } finally { setOccupe(false); }
   };
 
+  // Lot 81 — « Refaire la proposition » : l'IA rédige de nouveau la réponse (rien n'est envoyé à Facebook)
+  const refaire = async (e) => {
+    toast.info("Nouvelle proposition de l'IA en cours…");
+    try {
+      const r = await apiClient.post(`/admin/messenger/${encodeURIComponent(e.id)}/rediger`);
+      if (r.data.source === "repli") toast.erreur(`L'IA n'a pas répondu : ${r.data.raison_repli || "raison inconnue"}`);
+      else toast.succes("Nouvelle proposition de l'IA prête");
+      await charger();
+    } catch (err) { toast.erreur(messageErreur(err, "Proposition impossible")); }
+  };
+
   const ignorer = async (e) => {
     toast.info("Classement en cours…");
     try { await apiClient.post(`/admin/messenger/${encodeURIComponent(e.id)}/ignorer`); toast.succes("Échange ignoré : il quitte la liste « À traiter »"); await charger(); surChangement?.(); }
@@ -177,6 +188,11 @@ export default function AssistantFacebook({ surChangement }) {
               </div>
               <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-2 [overflow-wrap:anywhere]">{e.texte}</p>
               {e.reponse && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border-l-4 border-ocre bg-orange-50 p-2 [overflow-wrap:anywhere]"><b>{e.etat === "envoye" ? "Réponse envoyée" : "Réponse proposée"} :</b> {e.reponse}</p>}
+              {/* Lot 81 — réponse de secours (texte fixe) : on dit pourquoi l'IA n'a pas rédigé la réponse */}
+              {e.reponse && e.source === "repli" && e.etat !== "envoye" && (
+                <p className="text-xs text-amber-800" data-testid="messenger-repli">
+                  Réponse de secours (texte fixe), pas une réponse de l'IA{e.raison_repli ? ` : ${e.raison_repli}` : ""}.
+                </p>)}
               {e.erreur && <p className="text-red-700">{e.erreur}</p>}
               {/* Toujours disponible, quel que soit l'état : traiter une demande de suppression des données */}
               {e.auteur && <button type="button" className="btn-outline btn-sm text-red-700" onClick={() => setAEffacer(e)}><Trash2 className="h-4 w-4" aria-hidden="true" />Effacer Les Données De Cette Personne</button>}
@@ -185,6 +201,7 @@ export default function AssistantFacebook({ surChangement }) {
                   <button type="button" className="btn-primary btn-sm" onClick={() => { setEdition(e); setTexte(e.reponse || ""); }}><Send className="h-4 w-4" aria-hidden="true" />Répondre</button>
                   {/* « Ignorer » n'apparaît plus sur un échange déjà ignoré (avant : bouton toujours présent, l'action semblait sans effet) */}
                   {e.etat !== "ignore" && <button type="button" className="btn-outline btn-sm" onClick={() => ignorer(e)}><EyeOff className="h-4 w-4" aria-hidden="true" />Ignorer</button>}
+                  <button type="button" className="btn-outline btn-sm" onClick={() => refaire(e)} data-testid="messenger-refaire"><RefreshCw className="h-4 w-4" aria-hidden="true" />Refaire La Proposition</button>
                 </div>)}
             </article>))}
         </div>
