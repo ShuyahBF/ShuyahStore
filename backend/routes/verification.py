@@ -9,6 +9,7 @@ Protection du serveur (règle 21) : 8 contrôles par heure et par adresse IP, 3 
 from __future__ import annotations
 
 import asyncio
+import json
 import tempfile
 from typing import Optional
 
@@ -133,6 +134,36 @@ class Officielle(BaseModel):
 async def lister_officielles():
     lignes = await db.officielles.find({}, SANS_ID).sort("nom", 1).to_list(500)
     return {"officielles": lignes}
+
+
+class SiteEditeur(BaseModel):
+    site: str = Field(min_length=4, max_length=253)
+
+
+@admin.post("/officielles/chercher-assetlinks")
+async def chercher_assetlinks(data: SiteEditeur):
+    """Lot 86 : lit `https://<site>/.well-known/assetlinks.json` (source SÛRE : le site officiel de l'éditeur, aucune installation) et propose les applications Android qui s'y
+    trouvent. RIEN n'est enregistré : l'administrateur coche puis importe (même route que la saisie à la main). Mêmes protections réseau que l'analyse d'un lien (https, adresses internes refusées)."""
+    try:
+        domaine = officielles.domaine_valide(data.site)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+    def lire():
+        with tempfile.TemporaryFile() as f:
+            analyse_externe.telecharger(f"https://{domaine}/.well-known/assetlinks.json", f, 512 * 1024, attendu_zip=False)
+            f.seek(0)
+            return f.read()
+    try:
+        octets = await asyncio.to_thread(lire)
+        contenu = json.loads(octets.decode("utf-8-sig"))
+    except analyse_externe.AdresseRefusee as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Ce site ne publie pas de fichier assetlinks.json lisible.") from exc
+    apps = officielles.lire_assetlinks(contenu)
+    deja = {x["paquet"] for x in await db.officielles.find({"paquet": {"$in": [a["paquet"] for a in apps]}}, SANS_ID).to_list(500)}
+    return {"site": domaine, "applications": [{**a, "deja_enregistree": a["paquet"] in deja} for a in apps]}
 
 
 @admin.post("/officielles", status_code=status.HTTP_201_CREATED)

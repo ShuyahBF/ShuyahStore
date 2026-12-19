@@ -91,3 +91,35 @@ def test_controle_par_empreintes_et_liste_publique(client, admin):
     # entrées refusées
     assert client.post("/api/controler-empreintes", json={**corps, "certificats_sha256": ["zz"]}).status_code == 422
     assert client.post("/api/controler-empreintes", json={**corps, "paquet": "pas un paquet"}).status_code == 422
+
+
+# ---- lot 86 : import depuis le site de l'éditeur (assetlinks.json)
+def test_domaine_et_lecture_assetlinks():
+    assert of.domaine_valide("https://Orange.BF/chemin") == "orange.bf"
+    for faux in ("", "localhost", "192.168.1.1", "pas un domaine", "a.b"):
+        with pytest.raises(ValueError):
+            of.domaine_valide(faux)
+    contenu = [
+        {"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "com.orange.myorange.ocm",
+         "sha256_cert_fingerprints": [":".join(["AA"] * 32), "zz", ":".join(["AA"] * 32)]}},
+        {"target": {"namespace": "web", "site": "https://x.bf"}},                       # pas une application Android : ignorée
+        {"target": {"namespace": "android_app", "package_name": "pas un paquet", "sha256_cert_fingerprints": [EMP_A]}},  # paquet invalide : ignoré
+        {"target": {"namespace": "android_app", "package_name": "com.vide", "sha256_cert_fingerprints": []}},            # aucune empreinte : ignoré
+    ]
+    assert of.lire_assetlinks(contenu) == [{"paquet": "com.orange.myorange.ocm", "certificats_sha256": ["aa" * 32]}]
+    assert of.lire_assetlinks({"pas": "une liste"}) == [] and of.lire_assetlinks(None) == []
+
+
+def test_route_chercher_assetlinks(client, admin, monkeypatch):
+    import json as _json
+    corps = _json.dumps([{"target": {"namespace": "android_app", "package_name": "com.exemple.app", "sha256_cert_fingerprints": [EMP_A]}}]).encode()
+    vu = {}
+    def faux(url, dest, taille_max, *a, **k):
+        vu["url"], vu["zip"] = url, k.get("attendu_zip", True)
+        dest.write(corps); return len(corps)
+    monkeypatch.setattr(ae, "telecharger", faux)
+    r = client.post("/api/admin/officielles/chercher-assetlinks", json={"site": "https://editeur.bf/x"}, headers=admin)
+    assert r.status_code == 200 and r.json()["applications"][0]["paquet"] == "com.exemple.app" and r.json()["applications"][0]["deja_enregistree"] is False
+    assert vu["url"] == "https://editeur.bf/.well-known/assetlinks.json" and vu["zip"] is False   # le fichier n'est pas un ZIP
+    assert client.post("/api/admin/officielles/chercher-assetlinks", json={"site": "localhost"}, headers=admin).status_code == 422
+    assert client.post("/api/admin/officielles/chercher-assetlinks", json={"site": "editeur.bf"}).status_code in (401, 403)

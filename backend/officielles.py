@@ -88,3 +88,40 @@ def verdict(paquet: str, certificats: list[str], autorisations: list[str], refer
                            + (" Elle demande : " + " ; ".join(vol) + "." if vol else "")
                            + (" C'est une version de développement (non destinée au public)." if debogable else ""),
             "conseil": "Préférez le Play Store ou le site officiel de l'éditeur. En cas de doute, ne l'installez pas.", "droits_de_vol": vol}
+
+
+# ---------------------------------------------------------------------------------------------------------------- lot 86 : import depuis le site de l'éditeur
+# Beaucoup d'éditeurs publient, sur LEUR site, le fichier public « /.well-known/assetlinks.json » : pour chaque application Android, son nom de paquet et l'empreinte
+# SHA-256 de son certificat de signature. C'est une source SÛRE (le site officiel de l'éditeur) qui ne demande d'installer ni de télécharger aucune application.
+NOM_DOMAINE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+
+
+def domaine_valide(texte: str) -> str:
+    """Nom de domaine propre (sans https://, chemin, port ni espace) ou ValueError. Les adresses IP et « localhost » sont refusées (pas de point + lettres)."""
+    t = (texte or "").strip().lower()
+    t = re.sub(r"^https?://", "", t).split("/")[0].strip()
+    if not NOM_DOMAINE.match(t):
+        raise ValueError("Saisissez le site de l'éditeur, par exemple : monsite.bf")
+    return t
+
+
+def lire_assetlinks(contenu) -> list[dict]:
+    """Extrait d'un assetlinks.json (déjà décodé) la liste { paquet, certificats_sha256 } des applications Android déclarées ; entrées incorrectes ignorées, jamais d'erreur."""
+    trouvees: dict[str, list[str]] = {}
+    if not isinstance(contenu, list):
+        return []
+    for ligne in contenu:
+        cible = ligne.get("target") if isinstance(ligne, dict) else None
+        if not isinstance(cible, dict) or cible.get("namespace") != "android_app":
+            continue
+        paquet = str(cible.get("package_name") or "").strip()
+        if not PAQUET.match(paquet):
+            continue
+        for brute in cible.get("sha256_cert_fingerprints") or []:
+            try:
+                e = empreintes_valides([brute])[0]
+            except (ValueError, IndexError, TypeError):
+                continue
+            if e not in trouvees.setdefault(paquet, []):
+                trouvees[paquet].append(e)
+    return [{"paquet": p, "certificats_sha256": c} for p, c in sorted(trouvees.items()) if c]

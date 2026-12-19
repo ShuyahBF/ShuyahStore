@@ -56,7 +56,7 @@ def verifier_adresse(url: str, resoudre: Optional[Callable[[str], list]] = None)
     return url
 
 
-def telecharger(url: str, destination, taille_max: int, resoudre: Optional[Callable[[str], list]] = None, client: Optional[httpx.Client] = None) -> int:
+def telecharger(url: str, destination, taille_max: int, resoudre: Optional[Callable[[str], list]] = None, client: Optional[httpx.Client] = None, attendu_zip: bool = True) -> int:
     """Télécharge `url` dans le fichier `destination` (ouvert en écriture binaire) ; rend la taille. Redirections suivies à la main et revérifiées."""
     propre = client is None
     client = client or httpx.Client(timeout=DELAI_S, follow_redirects=False, headers={"User-Agent": "ShuyahStore-verification"})
@@ -73,7 +73,7 @@ def telecharger(url: str, destination, taille_max: int, resoudre: Optional[Calla
                 debut = True
                 for bloc in r.iter_bytes(65536):
                     if debut:
-                        if not bloc.startswith(b"PK"):
+                        if attendu_zip and not bloc.startswith(b"PK"):
                             raise AdresseRefusee("Ce n'est pas un fichier APK (ni ZIP) : c'est probablement une page web. Donnez l'adresse directe du fichier .apk.")
                         debut = False
                     total += len(bloc)
