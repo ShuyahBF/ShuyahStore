@@ -68,3 +68,17 @@ export function definirVerrou(actif) {
   window.ShuyahStoreAndroid.definirVerrou(id, !!actif);
   return promesse;
 }
+
+// ---- Lot 85 : contrôler un APK partagé et les applications installées (tout est lu SUR le téléphone, rien n'est envoyé sans l'accord de l'utilisateur)
+/** L'APK partagé vers ShuyahStore, déjà lu par le téléphone : { paquet, version_nom, certificats_sha256, autorisations } | { erreur } | { encours } | null. Lu une seule fois (sauf « encours »). */
+export function apkPartage() {
+  try { const t = dansApplication() ? window.ShuyahStoreAndroid.apkPartage() : ""; return t ? JSON.parse(t) : null; } catch { return null; }
+}
+/** Pour une liste de paquets : { paquet: [empreintes SHA-256] } de ceux qui sont installés ici. La comparaison se fait sur le téléphone. */
+export function signaturesInstallees(paquets) {
+  try { return dansApplication() ? JSON.parse(window.ShuyahStoreAndroid.signaturesInstallees(JSON.stringify(paquets))) : {}; } catch { return {}; }
+}
+/** Applications installées par l'utilisateur : [{ paquet, nom, certificats_sha256 }] (aide de l'administrateur pour la liste officielle). */
+export function applicationsInstallees() {
+  try { return dansApplication() ? JSON.parse(window.ShuyahStoreAndroid.applicationsInstallees()) : []; } catch { return []; }
+}

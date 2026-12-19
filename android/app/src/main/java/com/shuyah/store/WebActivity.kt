@@ -142,8 +142,31 @@ class WebActivity : FragmentActivity() {
         return adresseSite.buildUpon().path("/connexion-google").encodedQuery(d.encodedQuery ?: "").build().toString()
     }
 
+    // ---- Lot 85 : APK partagé vers ShuyahStore (« Partager » / « Ouvrir avec » : WhatsApp, Fichiers, navigateur…)
+    private var apkPartage: String = ""
+
+    /** Rend (une seule fois) le résultat de la lecture de l'APK partagé, au site qui le demande. */
+    fun prendreApkPartage(): String { val r = apkPartage; if (!r.contains("\"encours\"")) apkPartage = ""; return r }
+
+    /** Vrai si l'intention est un APK partagé : on le lit tout de suite (en arrière-plan) puis la page « Contrôler » est ouverte. */
+    private fun traiterApkPartage(i: Intent?): Boolean {
+        val uri: Uri = when (i?.action) {
+            Intent.ACTION_SEND -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)) ?: return false
+            Intent.ACTION_VIEW -> i.data?.takeIf { it.scheme == "content" || it.scheme == "file" } ?: return false
+            else -> return false
+        }
+        if (uri.scheme == "file") { apkPartage = JSONObject().put("erreur", "Android n'autorise plus la lecture directe de ce fichier : partagez-le depuis l'application Fichiers.").toString(); return true }
+        apkPartage = JSONObject().put("encours", true).toString()
+        Thread {
+            val r = Installeur.analyserApkPartage(this, uri)
+            runOnUiThread { apkPartage = r.toString(); if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('apk-partage'))", null) }
+        }.start()
+        return true
+    }
+
     private fun pageDemandee(i: Intent?): String {
         urlRetourGoogle(i)?.let { return it }
+        if (i?.action == Intent.ACTION_SEND || i?.action == Intent.ACTION_VIEW) { if (traiterApkPartage(i)) return adresseSite.toString().trimEnd('/') + "/controler?partage=1" }
         val chemin = i?.getStringExtra(MajNotifications.EXTRA_OUVRIR)?.trim('/')?.takeIf { it.matches(Regex("[a-z0-9-]+")) }
         return if (chemin != null) adresseSite.toString().trimEnd('/') + "/" + chemin else adresseSite.toString()
     }
@@ -241,6 +264,7 @@ class WebActivity : FragmentActivity() {
         super.onNewIntent(intent); traiterResultatInstallation(intent)
         setIntent(intent)
         urlRetourGoogle(intent)?.let { web.loadUrl(it) }                                          // retour de Google (l'application était déjà ouverte)
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_VIEW) { if (traiterApkPartage(intent)) web.loadUrl(adresseSite.toString().trimEnd('/') + "/controler?partage=1") }
         if (intent.hasExtra(MajNotifications.EXTRA_OUVRIR)) web.loadUrl(pageDemandee(intent))      // clic sur la notification de mise à jour
     }
 

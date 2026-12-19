@@ -41,6 +41,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Lot 85 : « Partager » ou « Ouvrir avec ShuyahStore » un APK reçu (WhatsApp, Fichiers, navigateur) : il est CONTRÔLÉ (signature, droits), jamais installé -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
             <!-- Retour de la connexion par Google : le navigateur ouvre « shuyahstore://google?code=… » et ramène ici -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -83,6 +83,44 @@ async def controler_lien(data: Lien, request: Request):
             "certificat_debug": certificat_debug(certificats)}
 
 
+# ---------------------------------------------------------------------------------------------------------- contrôle SANS fichier (application Android, lot 85)
+class Empreintes(BaseModel):
+    """Ce que l'application Android ShuyahStore a lu SUR le téléphone dans un APK partagé : aucun fichier n'est envoyé (seulement paquet, signature, droits)."""
+    paquet: str = Field(min_length=3, max_length=200)
+    certificats_sha256: list[str] = Field(min_length=1, max_length=10)
+    autorisations: list[str] = Field(default_factory=list, max_length=300)
+    version_nom: str = Field("", max_length=40)
+
+
+@router.post("/controler-empreintes", dependencies=[Depends(limiter_appels_publics)])
+async def controler_empreintes(data: Empreintes, request: Request):
+    """Même verdict que `/controler-lien`, mais à partir des empreintes lues par le téléphone (rien à télécharger : rapide, sans fichier sur le serveur).
+    Limite : les valeurs viennent du téléphone, elles ne prouvent rien à un tiers ; elles servent à l'utilisateur qui contrôle SON fichier."""
+    if not limiteur_controle.autoriser(adresse_ip(request) or "inconnue"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Limite atteinte : {CONTROLES_PAR_HEURE} contrôles par heure. Réessayez plus tard.")
+    if not officielles.PAQUET.match(data.paquet.strip()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Nom de paquet invalide.")
+    try:
+        empreintes = officielles.empreintes_valides(data.certificats_sha256)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    paquet = data.paquet.strip()
+    autorisations = [a for a in data.autorisations if isinstance(a, str)][:300]
+    ref = await reference_du_paquet(paquet)
+    v = officielles.verdict(paquet, empreintes, autorisations, ref, False)
+    sensibles = sorted(set(autorisations) & regles_qualite.SENSIBLES)
+    return {**v, "type": "apk", "paquet": paquet, "version_nom": data.version_nom, "taille": 0, "certificats_sha256": empreintes,
+            "officielle": _public(ref), "sensibles": [x["libelle"] for x in referentiel.decrire_autorisations(sensibles, paquet)]}
+
+
+@router.get("/officielles", dependencies=[Depends(limiter_appels_publics)])
+async def liste_publique_officielles():
+    """Liste PUBLIQUE des applications officielles (paquet, nom, signatures) : le téléphone la compare SUR PLACE à ses applications installées,
+    sans jamais envoyer la liste de ses applications. Ce ne sont pas des secrets : ce sont les empreintes des certificats publiés des éditeurs."""
+    lignes = await db.officielles.find({}, SANS_ID).sort("nom", 1).to_list(500)
+    return {"officielles": [_public(x) for x in lignes]}
+
+
 # ---------------------------------------------------------------------------------------------------------- administration : applications officielles
 class Officielle(BaseModel):
     paquet: str = Field(min_length=3, max_length=200)

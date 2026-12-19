@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
+import { applicationsInstallees, dansApplication } from "@/lib/pontAndroid";
 
 // APPLICATIONS OFFICIELLES (lot 84) : paquet + signature authentique de l'éditeur. C'est ce qui permet de reconnaître une FAUSSE COPIE.
 // L'empreinte doit venir d'une source SÛRE : application installée depuis le Play Store, ou site de l'éditeur. Jamais d'un fichier reçu par message.
@@ -17,6 +18,17 @@ export default function OfficiellesAdmin() {
     catch (err) { toast.erreur(messageErreur(err)); }
   }, [toast]);
   useEffect(() => { charger(); }, [charger]);
+
+  // Dans l'application Android : choisir une application INSTALLÉE (idéalement depuis le Play Store) pour en lire la signature : source sûre, rien à recopier.
+  const [installees, setInstallees] = useState(null);
+  const lireInstallees = () => {
+    const l = applicationsInstallees();
+    setInstallees(l); toast.succes(`${l.length} application(s) lue(s) sur ce téléphone`);
+  };
+  const choisirInstallee = (paquet) => {
+    const a = (installees || []).find((x) => x.paquet === paquet);
+    if (a) setForm({ paquet: a.paquet, nom: a.nom, editeur: form.editeur, empreintes: a.certificats_sha256.join(" ") });
+  };
 
   const ajouter = async (e) => {
     e.preventDefault(); setOccupe(true);
@@ -37,6 +49,14 @@ export default function OfficiellesAdmin() {
         <button type="button" className="btn-outline btn-sm" onClick={() => charger(true)}><RefreshCw className="h-4 w-4" aria-hidden="true" />Actualiser</button>
       </div>
       <p className="text-xs text-gray-600">Pour chaque application sensible (mobile money, banque), la signature SHA-256 authentique : un fichier de même nom mais signé autrement est annoncé « FAUSSE COPIE ». Source sûre uniquement : application installée depuis le Play Store, site de l'éditeur.</p>
+      {dansApplication() && (
+        <div className="rounded-lg border bg-gray-50 p-2 text-xs">
+          <p className="mb-1">Sur ce téléphone : lisez la signature d'une application installée depuis le Play Store (source sûre).</p>
+          {installees === null
+            ? <button type="button" className="btn-outline btn-sm" onClick={lireInstallees}><RefreshCw className="h-4 w-4" aria-hidden="true" />Lire mes applications</button>
+            : <select className="input w-full" defaultValue="" onChange={(e) => choisirInstallee(e.target.value)} aria-label="Application installée"><option value="">— Choisir une application installée —</option>{installees.map((a) => <option key={a.paquet} value={a.paquet}>{a.nom} ({a.paquet})</option>)}</select>}
+        </div>
+      )}
       <form onSubmit={ajouter} className="grid gap-2 sm:grid-cols-2">
         <div><label className="label" htmlFor="of-paquet">Nom de paquet *</label><input id="of-paquet" className="input w-full" placeholder="com.orange.myorange.ocm" value={form.paquet} onChange={(e) => setForm({ ...form, paquet: e.target.value })} required /></div>
         <div><label className="label" htmlFor="of-nom">Nom de l'application *</label><input id="of-nom" className="input w-full" placeholder="Orange Max it" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required /></div>
