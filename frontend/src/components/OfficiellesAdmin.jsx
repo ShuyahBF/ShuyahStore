@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { BadgeCheck, Download, Globe, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import { apiClient, messageErreur } from "@/lib/api";
 import { applicationsInstallees, dansApplication } from "@/lib/pontAndroid";
@@ -30,6 +30,36 @@ export default function OfficiellesAdmin() {
     if (a) setForm({ paquet: a.paquet, nom: a.nom, editeur: form.editeur, empreintes: a.certificats_sha256.join(" ") });
   };
 
+  // LOT 86 : import depuis le site de l'éditeur (fichier public /.well-known/assetlinks.json) : source SÛRE, aucune application à installer.
+  // Trois temps (règle d'import) : chercher, cocher, importer. Rien n'est enregistré avant « Importer ».
+  const [site, setSite] = useState("");
+  const [trouvees, setTrouvees] = useState(null);       // { site, applications: [{ paquet, certificats_sha256, deja_enregistree }] }
+  const [cochees, setCochees] = useState({});           // { paquet: { choisi, nom } }
+  const chercherSite = async (e) => {
+    e.preventDefault(); setOccupe(true); setTrouvees(null);
+    toast.info("Recherche du fichier de l'éditeur en cours…");
+    try {
+      const r = await apiClient.post("/admin/officielles/chercher-assetlinks", { site: site.trim() });
+      setTrouvees(r.data); setCochees({});
+      toast.succes(`${r.data.applications.length} application(s) déclarée(s) par ${r.data.site}`);
+    } catch (err) { toast.erreur(messageErreur(err)); } finally { setOccupe(false); }
+  };
+  const importerCochees = async () => {
+    const choix = trouvees.applications.filter((a) => cochees[a.paquet]?.choisi);
+    if (!choix.length) return;
+    setOccupe(true); toast.info(`Import de ${choix.length} application(s) en cours…`);
+    let ok = 0; const erreurs = [];
+    for (const a of choix) {
+      try {
+        await apiClient.post("/admin/officielles", { paquet: a.paquet, nom: (cochees[a.paquet].nom || a.paquet).trim(), editeur: trouvees.site, certificats_sha256: a.certificats_sha256 });
+        ok += 1;
+      } catch (err) { erreurs.push(`${a.paquet} : ${messageErreur(err)}`); }
+    }
+    setOccupe(false); charger();
+    if (erreurs.length) toast.erreur(`${ok} importée(s), ${erreurs.length} en erreur : ${erreurs[0]}`); else toast.succes(`${ok} application(s) importée(s)`);
+    setTrouvees(null); setCochees({});
+  };
+
   const ajouter = async (e) => {
     e.preventDefault(); setOccupe(true);
     try {
@@ -49,6 +79,29 @@ export default function OfficiellesAdmin() {
         <button type="button" className="btn-outline btn-sm" onClick={() => charger(true)}><RefreshCw className="h-4 w-4" aria-hidden="true" />Actualiser</button>
       </div>
       <p className="text-xs text-gray-600">Pour chaque application sensible (mobile money, banque), la signature SHA-256 authentique : un fichier de même nom mais signé autrement est annoncé « FAUSSE COPIE ». Source sûre uniquement : application installée depuis le Play Store, site de l'éditeur.</p>
+      <form onSubmit={chercherSite} className="space-y-2 rounded-lg border bg-gray-50 p-2 text-xs" data-testid="import-editeur">
+        <p className="font-semibold text-gray-800"><Globe className="mr-1 inline h-4 w-4" aria-hidden="true" />Importer depuis le site de l'éditeur (sans rien installer)</p>
+        <p>Le site officiel d'un éditeur publie souvent la signature de ses applications dans un fichier public (<span className="font-mono">/.well-known/assetlinks.json</span>). Saisissez son site, cochez les applications, importez.</p>
+        <div className="flex flex-wrap gap-2">
+          <input className="input min-w-0 flex-1" placeholder="site de l'éditeur, ex. monediteur.bf" aria-label="Site de l'éditeur" value={site} onChange={(e) => setSite(e.target.value)} required />
+          <button type="submit" className="btn-outline btn-sm" disabled={occupe || site.trim().length < 4}><Search className="h-4 w-4" aria-hidden="true" />Chercher</button>
+        </div>
+        {trouvees && (trouvees.applications.length === 0
+          ? <p className="text-amber-800">Ce site ne déclare aucune application Android dans ce fichier.</p>
+          : (
+            <div className="space-y-1">
+              {trouvees.applications.map((a) => (
+                <label key={a.paquet} className="flex flex-wrap items-center gap-2 rounded border bg-white p-2">
+                  <input type="checkbox" checked={!!cochees[a.paquet]?.choisi} onChange={(e) => setCochees({ ...cochees, [a.paquet]: { ...cochees[a.paquet], choisi: e.target.checked } })} />
+                  <span className="break-all font-mono">{a.paquet}</span>
+                  {a.deja_enregistree && <span className="rounded bg-amber-100 px-1 text-amber-900">déjà enregistrée : sera remplacée</span>}
+                  <input className="input min-w-0 flex-1" placeholder="Nom affiché (ex. Orange Max it)" aria-label={`Nom de ${a.paquet}`} value={cochees[a.paquet]?.nom || ""} onChange={(e) => setCochees({ ...cochees, [a.paquet]: { ...cochees[a.paquet], nom: e.target.value } })} />
+                </label>
+              ))}
+              <button type="button" className="btn-bleu btn-sm" onClick={importerCochees} disabled={occupe || !Object.values(cochees).some((c) => c?.choisi)}><Download className="h-4 w-4" aria-hidden="true" />Importer les applications cochées</button>
+            </div>
+          ))}
+      </form>
       {dansApplication() && (
         <div className="rounded-lg border bg-gray-50 p-2 text-xs">
           <p className="mb-1">Sur ce téléphone : lisez la signature d'une application installée depuis le Play Store (source sûre).</p>
