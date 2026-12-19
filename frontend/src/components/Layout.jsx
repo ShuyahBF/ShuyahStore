@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import NouvelleVersionBandeau from "@/components/NouvelleVersionBandeau";
 import BoutonMisesAJour from "@/components/BoutonMisesAJour";   // lot 10 : petit rond « mises à jour » (application Android)
-import { Code2, Facebook, FileSearch, LayoutGrid, LogIn, LogOut, MessageCircleMore, ShieldCheck, Smartphone, Store, UserRound } from "lucide-react";
+import { Code2, Facebook, FileSearch, LayoutGrid, LogIn, LogOut, MessageCircleMore, ShieldAlert, ShieldCheck, Smartphone, Store, UserRound } from "lucide-react";
 import { MESSENGER, PAGE_FACEBOOK } from "@/lib/adresses";
 import { ExigerWhatsApp } from "@/components/NumeroWhatsApp";
 import { useAuth } from "@/context/AuthContext";
@@ -94,6 +94,7 @@ export default function Layout() {
   const liens = [
     { vers: "/", libelle: "catalogue", Picto: LayoutGrid, fin: true },
     ...(dansApplication() ? [{ vers: "/mes-applications", libelle: "mes applications", Picto: Smartphone }] : []),   // application Android seulement
+    { vers: "/controler", libelle: "contrôler une application", Picto: ShieldAlert },
     { vers: "/verifier", libelle: "vérifier un fichier", Picto: FileSearch },
     { vers: "/developpeur", libelle: "espace développeur", Picto: Code2 },
     ...(user?.role === "admin" ? [{ vers: "/admin", libelle: "administration", Picto: ShieldCheck, pastille: nouveaux, aide: "élément(s) à traiter : personnes intéressées et messages Facebook" }] : []),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link2, ShieldCheck } from "lucide-react";
+import BanniereVerdict from "@/components/BanniereVerdict";
 import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignature";
 import { Patientez } from "@/components/Communs";
 import { useToast } from "@/components/Toast";
@@ -40,6 +41,7 @@ export default function AnalyseExterne() {
       {enCours && <Patientez texte="Patientez… téléchargement et analyse en cours" />}
       {rapport && (
         <div className="space-y-3" data-testid="rapport-externe">
+          <BanniereVerdict resultat={rapport.verdict} />
           <p><b>{rapport.paquet}</b> · version {rapport.version_nom || "?"} (code {rapport.version_code}) · {taille(rapport.taille)} · Android {rapport.sdk_min ?? "?"} et plus (cible {rapport.sdk_cible ?? "?"})
             {rapport.deja_dans_shuyahstore ? " · déjà déposé dans ShuyahStore" : ""}</p>
           <BlocSignature version={rapport} app={null} compact />

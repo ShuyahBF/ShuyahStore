@@ -11,6 +11,7 @@ import Statistiques from "@/pages/Statistiques";
 import FicheApp from "@/pages/FicheApp";
 import MesApplications from "@/pages/MesApplications";
 import Verifier from "@/pages/Verifier";
+import Controler from "@/pages/Controler";
 import Interesse from "@/pages/Interesse";
 import Confidentialite from "@/pages/Confidentialite";
 import { estAncienneAdresse } from "@/lib/adresses";
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/" element={<Accueil />} />
         <Route path="/app/:reference" element={<FicheApp />} />
         <Route path="/verifier" element={<Verifier />} />
+        <Route path="/controler" element={<Controler />} />
         {/* Formulaire « personnes intéressées » (annonces hors Facebook) : français et anglais */}
         <Route path="/interesse" element={<Interesse langue="fr" />} />
         <Route path="/en/interested" element={<Interesse langue="en" />} />

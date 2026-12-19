@@ -6,6 +6,7 @@ import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Co
 import Modal from "@/components/Modal";
 import RevueCnib from "@/components/RevueCnib";
 import AnalyseExterne from "@/components/AnalyseExterne";
+import OfficiellesAdmin from "@/components/OfficiellesAdmin";
 import Interesses from "@/components/Interesses";
 import AssistantFacebook from "@/components/AssistantFacebook";
 import { useToast } from "@/components/Toast";
@@ -161,6 +162,7 @@ export default function Admin() {
 
       {/* Lot 82 : vérifier un APK publié ailleurs (adresse directe), sans rien enregistrer */}
       <AnalyseExterne />
+      <OfficiellesAdmin />
 
       {/* Versions à valider : placées EN HAUT (ce qui demande une action) */}
       <section className="space-y-2">

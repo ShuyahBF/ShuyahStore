@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 import analyse_externe
 import apk
 import mesures
+import officielles
 import regles_qualite
 import statistiques
 import stockage
@@ -328,6 +329,9 @@ async def analyser_apk_externe(data: AnalyseExterne):
     certificats = [c.__dict__ for c in a.certificats]
     constats = regles_qualite.evaluer(a.autorisations, a.sdk_cible, a.debogable, "", None, certificat_debug(certificats))
     connu = await db.versions.find_one({"sha256": a.sha256}, {"_id": 0, "app_id": 1, "statut": 1})
-    return {"paquet": a.paquet, "version_code": a.version_code, "version_nom": a.version_nom, "sdk_min": a.sdk_min, "sdk_cible": a.sdk_cible, "debogable": a.debogable,
+    ref = await db.officielles.find_one({"paquet": a.paquet}, SANS_ID)                       # lot 84 : comparaison avec la liste des applications officielles
+    verdict = officielles.verdict(a.paquet, sorted(c["sha256"] for c in certificats), a.autorisations, ref, a.debogable)
+    return {"verdict": verdict, "officielle": ref, "certificats_sha256": sorted(c["sha256"] for c in certificats),
+            "paquet": a.paquet, "version_code": a.version_code, "version_nom": a.version_nom, "sdk_min": a.sdk_min, "sdk_cible": a.sdk_cible, "debogable": a.debogable,
             "autorisations": a.autorisations, "sensibles": sorted(set(a.autorisations) & regles_qualite.SENSIBLES), "schemas": a.schemas, "certificats": certificats,
             "taille": a.taille, "sha256": a.sha256, "constats": constats, "certificat_debug": certificat_debug(certificats), "deja_dans_shuyahstore": bool(connu)}
