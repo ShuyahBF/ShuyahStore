@@ -41,6 +41,7 @@ async def ensure_indexes() -> None:
     await db.users.create_index("email", unique=True)
     # Connexion par Google : une identité Google ne peut être liée qu'à UN compte
     await db.users.create_index("google.sub", unique=True, partialFilterExpression={"google.sub": {"$type": "string"}})
+    await db.officielles.create_index("paquet", unique=True)                # lot 84 : applications officielles (empreintes authentiques)
     await db.cnib.create_index("user_id", unique=True)                       # CNIB (lot 24) : une fiche par compte
     await db.cnib.create_index("empreinte_numero")                          # unicité d'une CNIB entre comptes
     await db.cnib_essais.create_index("ip")

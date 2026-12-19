@@ -1,0 +1,76 @@
+"""Lot 84 — applications officielles et verdict : logique pure + route publique (téléchargement simulé) + gestion par l'administrateur."""
+import pytest
+
+import analyse_externe as ae
+import officielles as of
+from tests.fabrique_apk import fabriquer
+
+P = "android.permission."
+EMP_A, EMP_B = "a" * 64, "b" * 64
+REF = {"nom": "Orange Max it", "editeur": "Orange", "certificats_sha256": [EMP_A]}
+
+
+def test_paquet_du_play_store():
+    assert of.paquet_play_store("https://play.google.com/store/apps/details?id=com.orange.myorange.ocm&pcampaignid=web_share") == "com.orange.myorange.ocm"
+    assert of.paquet_play_store("https://exemple.org/a.apk") is None
+    assert of.paquet_play_store("https://play.google.com/store/apps/details?id=pas un paquet") is None
+
+
+def test_empreintes_normalisees_et_refusees():
+    assert of.empreintes_valides(["AA:" * 31 + "AA", "a" * 64]) == ["a" * 64]
+    for faux in ([], ["xyz"], ["a" * 63]):
+        with pytest.raises(ValueError):
+            of.empreintes_valides(faux)
+
+
+def test_verdicts():
+    vol = [P + "READ_SMS", P + "BIND_ACCESSIBILITY_SERVICE", P + "INTERNET"]
+    assert of.verdict("com.x", [EMP_A], vol, REF)["verdict"] == "authentique"                  # signée par l'éditeur : authentique même avec ses droits
+    f = of.verdict("com.x", [EMP_B], vol, REF)
+    assert f["verdict"] == "fausse_copie" and "NE L'INSTALLEZ PAS" in f["conseil"]
+    assert of.verdict("com.x", [EMP_B], vol, None)["verdict"] == "dangereuse"                  # inconnue + 2 droits de vol
+    assert of.verdict("com.x", [EMP_B], [P + "READ_SMS"], None)["verdict"] == "inconnue"       # un seul droit : seulement inconnue
+    assert of.verdict("com.x", [EMP_B], [P + "INTERNET"], None)["verdict"] == "inconnue"
+
+
+def _simuler(monkeypatch, octets):
+    monkeypatch.setattr(ae, "telecharger", lambda url, dest, taille_max, *a, **k: dest.write(octets) or len(octets))
+
+
+def test_route_publique_et_liste_officielle(client, compte, admin, monkeypatch):
+    octets = fabriquer("bf.officiel.test", 3, "3.0", autorisations=(P + "INTERNET", P + "READ_SMS"))
+    _simuler(monkeypatch, octets)
+    # aucun compte requis ; application inconnue
+    r = client.post("/api/controler-lien", json={"url": "https://exemple.org/a.apk"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["verdict"] == "inconnue" and d["paquet"] == "bf.officiel.test" and d["certificats_sha256"]
+    empreinte = d["certificats_sha256"][0]
+    # un simple compte ne peut pas gérer la liste officielle ; l'administrateur oui
+    _, entetes = compte()
+    fiche = {"paquet": "bf.officiel.test", "nom": "Appli Test", "editeur": "Éditeur", "certificats_sha256": [empreinte]}
+    assert client.post("/api/admin/officielles", headers=entetes, json=fiche).status_code == 403
+    assert client.post("/api/admin/officielles", headers=admin, json=fiche).status_code == 201
+    assert client.post("/api/controler-lien", json={"url": "https://exemple.org/a.apk"}).json()["verdict"] == "authentique"
+    # même paquet, autre signature = FAUSSE COPIE
+    fausse = fabriquer("bf.officiel.test", 4, "4.0", signataire="pirate", autorisations=(P + "INTERNET",))
+    _simuler(monkeypatch, fausse)
+    assert client.post("/api/controler-lien", json={"url": "https://exemple.org/b.apk"}).json()["verdict"] == "fausse_copie"
+    assert client.post("/api/admin/officielles", headers=admin, json={**fiche, "certificats_sha256": ["zz"]}).status_code == 422
+    assert client.delete("/api/admin/officielles/bf.officiel.test", headers=admin).status_code == 200
+
+
+def test_play_store_et_erreurs(client, monkeypatch):
+    r = client.post("/api/controler-lien", json={"url": "https://play.google.com/store/apps/details?id=com.orange.myorange.ocm"})
+    assert r.status_code == 200 and r.json()["verdict"] == "play_store"
+    monkeypatch.setattr(ae, "telecharger", lambda *a, **k: (_ for _ in ()).throw(ae.AdresseRefusee("Adresse refusée")))
+    assert client.post("/api/controler-lien", json={"url": "https://exemple.org/c.apk"}).status_code == 422
+
+
+def test_limite_par_adresse(client, monkeypatch):
+    from routes import verification
+    verification.limiteur_controle.vider()
+    _simuler(monkeypatch, fabriquer("bf.limite.test", 1, "1.0"))
+    codes = [client.post("/api/controler-lien", json={"url": "https://exemple.org/l.apk"}).status_code for _ in range(verification.CONTROLES_PAR_HEURE + 1)]
+    assert codes[:-1] == [200] * verification.CONTROLES_PAR_HEURE and codes[-1] == 429
+    verification.limiteur_controle.vider()
