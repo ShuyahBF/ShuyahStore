@@ -167,4 +167,70 @@ object Installeur {
         for (i in 0 until paquets.length()) { val p = paquets.optString(i); versionInstallee(c, p)?.let { r.put(p, it) } }
         return r
     }
+
+    // ------------------------------------------------------------------------------------------------ lot 85 : contrôle d'un APK partagé et des applications installées
+
+    /** Taille maximale d'un APK partagé que l'on accepte de recopier pour l'analyser (protège la mémoire de stockage du téléphone). */
+    private const val APK_PARTAGE_MAX = 250L * 1024 * 1024
+
+    /**
+     * Lit, SUR le téléphone, un APK partagé vers ShuyahStore (« Partager » ou « Ouvrir avec » depuis WhatsApp, Fichiers, le navigateur…) :
+     * paquet, version, empreintes SHA-256 des certificats et droits demandés. Le fichier est recopié dans le cache le temps de la lecture, puis EFFACÉ ;
+     * rien n'est envoyé ni installé. Rend un JSON { paquet, version_nom, certificats_sha256[], autorisations[] } ou { erreur }.
+     */
+    fun analyserApkPartage(c: Context, uri: android.net.Uri): JSONObject {
+        val temp = File(c.cacheDir, "apk_partage_${System.nanoTime()}.apk")
+        try {
+            val flux = c.contentResolver.openInputStream(uri) ?: return JSONObject().put("erreur", "Impossible de lire ce fichier.")
+            var total = 0L
+            flux.use { entree ->
+                temp.outputStream().use { sortie ->
+                    val tampon = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = entree.read(tampon); if (n < 0) break
+                        total += n
+                        if (total > APK_PARTAGE_MAX) return JSONObject().put("erreur", "Fichier trop gros pour être contrôlé (250 Mo au plus).")
+                        sortie.write(tampon, 0, n)
+                    }
+                }
+            }
+            val (paquet, empreintes) = lireArchive(c, temp) ?: return JSONObject().put("erreur", "Ce fichier n'est pas une application Android lisible.")
+            @Suppress("DEPRECATION")
+            val info = c.packageManager.getPackageArchiveInfo(temp.path, PackageManager.GET_PERMISSIONS)
+            val droits = JSONArray(); info?.requestedPermissions?.forEach { droits.put(it) }
+            if (empreintes.isEmpty()) return JSONObject().put("erreur", "Ce fichier n'est pas signé : il ne peut pas être authentique.")
+            return JSONObject().put("paquet", paquet).put("version_nom", info?.versionName ?: "")
+                .put("certificats_sha256", JSONArray(empreintes)).put("autorisations", droits)
+        } catch (e: Exception) {
+            return JSONObject().put("erreur", "Lecture impossible : " + (e.message ?: "erreur inconnue"))
+        } finally { temp.delete() }
+    }
+
+    /**
+     * Pour une liste de paquets (les applications officielles connues du serveur) : { paquet: [empreintes SHA-256] } de celles qui sont
+     * INSTALLÉES sur ce téléphone. La comparaison avec la liste officielle se fait par le site SUR le téléphone : la liste des applications
+     * installées ne quitte jamais l'appareil.
+     */
+    fun signaturesInstallees(c: Context, paquets: JSONArray): JSONObject {
+        val r = JSONObject()
+        for (i in 0 until paquets.length()) {
+            val p = paquets.optString(i)
+            if (versionInstallee(c, p) == null) continue
+            r.put(p, JSONArray(certificatsInstalles(c, p).toList()))
+        }
+        return r
+    }
+
+    /**
+     * Applications que l'UTILISATEUR a installées (hors applications du système) : [{ paquet, nom, certificats_sha256[] }], triées par nom.
+     * Sert à l'administrateur pour lire la signature d'une application installée depuis le Play Store (source SÛRE) et l'ajouter à la liste officielle.
+     */
+    fun applicationsUtilisateur(c: Context): JSONArray {
+        val pm = c.packageManager
+        val lignes = pm.getInstalledApplications(0).filter { (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName != c.packageName }
+            .map { it.packageName to it.loadLabel(pm).toString() }.sortedBy { it.second.lowercase() }
+        val r = JSONArray()
+        for ((paquet, nom) in lignes) r.put(JSONObject().put("paquet", paquet).put("nom", nom).put("certificats_sha256", JSONArray(certificatsInstalles(c, paquet).toList())))
+        return r
+    }
 }

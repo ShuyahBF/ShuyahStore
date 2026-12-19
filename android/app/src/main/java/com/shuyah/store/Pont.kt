@@ -108,4 +108,17 @@ class Pont(private val activite: WebActivity) {
                 surEchec = { message -> activite.retour(id, JSONObject().put("erreur", message)) })
         }
     }
+
+    // ---- Lot 85 : contrôler un APK partagé et les applications installées (tout est lu SUR le téléphone)
+    /** L'APK partagé vers ShuyahStore, déjà lu (voir WebActivity) : JSON { paquet, certificats_sha256, autorisations } ou { erreur } ; vide s'il n'y en a pas. Lu une seule fois. */
+    @JavascriptInterface
+    fun apkPartage(): String = activite.prendreApkPartage()
+
+    /** { paquet: [empreintes] } des applications de la liste (JSON) qui sont installées ici. Rien n'est envoyé. */
+    @JavascriptInterface
+    fun signaturesInstallees(paquetsJson: String): String = try { Installeur.signaturesInstallees(activite, JSONArray(paquetsJson)).toString() } catch (_: Exception) { "{}" }
+
+    /** Applications installées par l'utilisateur avec leur signature : réservé à l'écran d'administration (aide à remplir la liste officielle). */
+    @JavascriptInterface
+    fun applicationsInstallees(): String = try { Installeur.applicationsUtilisateur(activite).toString() } catch (_: Exception) { "[]" }
 }

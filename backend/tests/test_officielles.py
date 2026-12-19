@@ -74,3 +74,20 @@ def test_limite_par_adresse(client, monkeypatch):
     codes = [client.post("/api/controler-lien", json={"url": "https://exemple.org/l.apk"}).status_code for _ in range(verification.CONTROLES_PAR_HEURE + 1)]
     assert codes[:-1] == [200] * verification.CONTROLES_PAR_HEURE and codes[-1] == 429
     verification.limiteur_controle.vider()
+
+
+
+# ---- lot 85 : contrôle sans fichier (empreintes lues par le téléphone) + liste publique
+def test_controle_par_empreintes_et_liste_publique(client, admin):
+    r = client.post("/api/admin/officielles", json={"paquet": "com.orange.myorange.ocm", "nom": "Orange Max it", "editeur": "Orange", "certificats_sha256": [EMP_A]}, headers=admin)
+    assert r.status_code == 201
+    # liste publique : sans compte, paquet + nom + signatures (jamais d'autre champ interne)
+    pub = client.get("/api/officielles").json()["officielles"]
+    assert pub and set(pub[0]) == {"paquet", "nom", "editeur", "certificats_sha256"}
+    corps = {"paquet": "com.orange.myorange.ocm", "certificats_sha256": [EMP_A], "autorisations": [P + "INTERNET"]}
+    assert client.post("/api/controler-empreintes", json=corps).json()["verdict"] == "authentique"
+    faux = client.post("/api/controler-empreintes", json={**corps, "certificats_sha256": [EMP_B]}).json()
+    assert faux["verdict"] == "fausse_copie"
+    # entrées refusées
+    assert client.post("/api/controler-empreintes", json={**corps, "certificats_sha256": ["zz"]}).status_code == 422
+    assert client.post("/api/controler-empreintes", json={**corps, "paquet": "pas un paquet"}).status_code == 422
