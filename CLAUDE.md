@@ -219,3 +219,8 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
 - Un code existant que l'on retouche et qui enchaîne des lectures indépendantes est parallélisé au passage. Modèles : `backend/consignes_stats.py` (6 lectures ensemble), `routes/liluvine_wa_autoreply.py` (contexte du compte + RAG métier, base de connaissances + mémoire Qdrant, lectures de consignes).
 - Cette règle prolonge la règle 7 (chargement des pages et gros calculs) : elle vaut pour TOUTES les plateformes, existantes ou à venir.
 
+
+## Vérifier un APK publié ailleurs (lot 83, propriétaire 19/12/2026 : « passer un APK existant sur le Play Store ou toute page de téléchargement pour vérification »)
+- Administration → carte « Vérifier un APK publié ailleurs » (`frontend/src/components/AnalyseExterne.jsx`) ← `POST /api/admin/analyser-apk-externe` (`routes/admin.py`, administrateur seul) : le SERVEUR télécharge l'adresse directe d'un .apk, l'analyse (`apk.analyser` : autorisations, signature VÉRIFIÉE, empreinte) et applique `regles_qualite.evaluer`. Rien n'est enregistré ni publié.
+- Le Play Store n'offre aucun téléchargement d'APK : une adresse `play.google.com` est refusée avec ce message ; il faut l'adresse directe du fichier (site de l'éditeur, miroir).
+- SÉCURITÉ (`backend/analyse_externe.py`, pur et testé) : https seulement, adresses internes refusées (boucle locale, privées, lien-local, métadonnées), au plus 3 redirections REVÉRIFIÉES, taille plafonnée pendant la lecture, contenu doit commencer par « PK ». Limite : un changement de DNS entre le contrôle et le téléchargement n'est pas couvert (route réservée à l'administrateur). Tests : `tests/test_analyse_externe.py`.

@@ -6,18 +6,23 @@ sensibles, signalements) AIDENT la décision, ils ne décident pas seuls (règle
 from __future__ import annotations
 
 import asyncio
+import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+import analyse_externe
+import apk
 import mesures
+import regles_qualite
 import statistiques
 import stockage
 import version_plateforme
 from db import SANS_ID, db
+from config import get_settings
 from outils import iso
 from routes.avis import recalculer_note
-from routes.commun import app_ecran, texte, version_ecran
+from routes.commun import app_ecran, certificat_debug, texte, version_ecran
 from securite import get_current_user, require_admin
 
 router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(require_admin)])
@@ -297,3 +302,32 @@ async def developpeurs_actifs(limite: int = Query(20, ge=1, le=100)):
     classes = sorted(lignes.values(), key=lambda l: (-l["activite"], -l["partages"], l["id"]))[:limite]
     noms = {u["id"]: u for u in await db.users.find({"id": {"$in": [l["id"] for l in classes]}}, {"_id": 0, "id": 1, "nom": 1, "email": 1}).to_list(limite)} if classes else {}
     return {"developpeurs": [{**l, "nom": (noms.get(l["id"]) or {}).get("nom", "—"), "email": (noms.get(l["id"]) or {}).get("email", "")} for l in classes]}
+
+
+
+class AnalyseExterne(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+
+
+@router.post("/analyser-apk-externe")
+async def analyser_apk_externe(data: AnalyseExterne):
+    """Lot 82 — vérifie un APK publié AILLEURS (adresse directe du fichier) : téléchargement protégé, analyse et signature vérifiées par apk.py, règles de qualité.
+    Rien n'est enregistré ni publié. Réservé à l'administrateur (router)."""
+    taille_max = get_settings().apk_taille_max_mo * 1024 * 1024
+
+    def travail():
+        with tempfile.TemporaryFile() as f:
+            analyse_externe.telecharger(data.url, f, taille_max)
+            return apk.analyser(f)
+    try:
+        a = await asyncio.to_thread(travail)
+    except analyse_externe.AdresseRefusee as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except apk.ApkInvalide as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    certificats = [c.__dict__ for c in a.certificats]
+    constats = regles_qualite.evaluer(a.autorisations, a.sdk_cible, a.debogable, "", None, certificat_debug(certificats))
+    connu = await db.versions.find_one({"sha256": a.sha256}, {"_id": 0, "app_id": 1, "statut": 1})
+    return {"paquet": a.paquet, "version_code": a.version_code, "version_nom": a.version_nom, "sdk_min": a.sdk_min, "sdk_cible": a.sdk_cible, "debogable": a.debogable,
+            "autorisations": a.autorisations, "sensibles": sorted(set(a.autorisations) & regles_qualite.SENSIBLES), "schemas": a.schemas, "certificats": certificats,
+            "taille": a.taille, "sha256": a.sha256, "constats": constats, "certificat_debug": certificat_debug(certificats), "deja_dans_shuyahstore": bool(connu)}

@@ -5,6 +5,7 @@ import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignatur
 import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Communs";
 import Modal from "@/components/Modal";
 import RevueCnib from "@/components/RevueCnib";
+import AnalyseExterne from "@/components/AnalyseExterne";
 import Interesses from "@/components/Interesses";
 import AssistantFacebook from "@/components/AssistantFacebook";
 import { useToast } from "@/components/Toast";
@@ -157,6 +158,9 @@ export default function Admin() {
             <button type="button" className="btn-bleu" disabled={occupe || !modifie || !valide} onClick={enregistrerParametres}><Save className="h-4 w-4" aria-hidden="true" />Enregistrer</button>
             <p className="text-xs text-gray-600">{modifie ? <b className="text-amber-800">Modifié, non enregistré. </b> : null}Entre {params.minimum} et {params.maximum} (par défaut {params.defaut}). Au-delà, la version publiée la plus ancienne est archivée : sa fiche reste, son fichier est supprimé pour libérer la base. S'applique tout de suite.</p>
           </section>); })()}
+
+      {/* Lot 82 : vérifier un APK publié ailleurs (adresse directe), sans rien enregistrer */}
+      <AnalyseExterne />
 
       {/* Versions à valider : placées EN HAUT (ce qui demande une action) */}
       <section className="space-y-2">
