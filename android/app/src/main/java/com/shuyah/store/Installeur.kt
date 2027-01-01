@@ -141,6 +141,8 @@ object Installeur {
                 }
                 // 3. demande d'installation à Android (l'utilisateur confirme dans la fenêtre du système)
                 val installeur = a.packageManager.packageInstaller
+                // Une demande restée sans réponse est abandonnée : sinon elles s'accumulent et gardent leur place de stockage
+                installeur.mySessions.forEach { s -> try { installeur.abandonSession(s.sessionId) } catch (_: Exception) {} }
                 val reglages = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(paquet); setSize(fichier.length()) }
                 val numero = installeur.createSession(reglages)
                 installeur.openSession(numero).use { session ->
@@ -148,9 +150,9 @@ object Installeur {
                         fichier.inputStream().use { it.copyTo(sortie, 64 * 1024) }
                         session.fsync(sortie)
                     }
-                    val suite = Intent(a, WebActivity::class.java).setAction(ACTION_RESULTAT).putExtra(EXTRA_RAPPEL, rappel).putExtra(EXTRA_PAQUET, paquet)
+                    val suite = Intent(a, ResultatInstallation::class.java).setAction(ACTION_RESULTAT).putExtra(EXTRA_RAPPEL, rappel).putExtra(EXTRA_PAQUET, paquet)
                     val drapeaux = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-                    session.commit(PendingIntent.getActivity(a, numero, suite, drapeaux).intentSender)
+                    session.commit(PendingIntent.getBroadcast(a, numero, suite, drapeaux).intentSender)
                 }
                 fichier.delete()
             } catch (e: Exception) {

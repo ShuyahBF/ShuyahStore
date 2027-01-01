@@ -245,7 +245,6 @@ class WebActivity : FragmentActivity() {
         })
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(pageDemandee(intent))
-        traiterResultatInstallation(intent)
         // Notifications de mise à jour : tâche planifiée (si le réglage est actif) et demande d'autorisation la première fois
         if (MajNotifications.actif(this)) {
             MajNotifications.planifier(this)
@@ -261,30 +260,69 @@ class WebActivity : FragmentActivity() {
 
     // ------------------------------------------------------------------ résultat d'une installation (envoyé par Android)
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); traiterResultatInstallation(intent)
+        super.onNewIntent(intent)
         setIntent(intent)
         urlRetourGoogle(intent)?.let { web.loadUrl(it) }                                          // retour de Google (l'application était déjà ouverte)
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_VIEW) { if (traiterApkPartage(intent)) web.loadUrl(adresseSite.toString().trimEnd('/') + "/controler?partage=1") }
         if (intent.hasExtra(MajNotifications.EXTRA_OUVRIR)) web.loadUrl(pageDemandee(intent))      // clic sur la notification de mise à jour
     }
 
-    private fun traiterResultatInstallation(intent: Intent?) {
-        if (intent?.action != Installeur.ACTION_RESULTAT) return
+    /** Installation qui attend la confirmation de l'utilisateur : de quoi rouvrir la fenêtre d'Android ou abandonner. */
+    private class Attente(val rappel: String, val session: Int, val confirmation: Intent)
+    private var attente: Attente? = null
+    private var question: AlertDialog? = null
+    private var visible = false
+
+    /** Lit les réponses d'Android reçues par `ResultatInstallation` (seulement quand la fenêtre est visible). */
+    private fun lireResultats() { if (visible) ResultatInstallation.prendre().forEach { traiterResultatInstallation(it) } }
+
+    private fun traiterResultatInstallation(intent: Intent) {
         val rappel = intent.getStringExtra(Installeur.EXTRA_RAPPEL) ?: return
         val paquet = intent.getStringExtra(Installeur.EXTRA_PAQUET).orEmpty()
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val statut = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (statut != PackageInstaller.STATUS_PENDING_USER_ACTION) { attente = null; question?.dismiss(); question = null }
+        when (statut) {
             // Android veut la confirmation de l'utilisateur : on ouvre SA fenêtre (« Voulez-vous installer cette application ? »)
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirmation = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                try { if (confirmation != null) startActivity(confirmation) else retour(rappel, JSONObject().put("erreur", "Confirmation d'installation indisponible.")) }
-                catch (e: Exception) { retour(rappel, JSONObject().put("erreur", "Confirmation d'installation impossible : " + (e.message ?: "erreur"))) }
+                if (confirmation == null) { retour(rappel, JSONObject().put("erreur", "Confirmation d'installation indisponible.")); return }
+                attente = Attente(rappel, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), confirmation)
+                ouvrirConfirmation()
             }
             PackageInstaller.STATUS_SUCCESS -> { Installeur.suivre(this, paquet); retour(rappel, JSONObject().put("ok", true)) }
             PackageInstaller.STATUS_FAILURE_ABORTED -> retour(rappel, JSONObject().put("annule", true))
             else -> retour(rappel, JSONObject().put("erreur", "Android a refusé l'installation : " + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "raison inconnue")))
         }
     }
+
+    /** La fenêtre d'Android est ouverte dans SA PROPRE pile : revenir dans ShuyahStore ne la détruit plus. */
+    private fun ouvrirConfirmation() {
+        val a = attente ?: return
+        try { startActivity(Intent(a.confirmation).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: Exception) { attente = null; retour(a.rappel, JSONObject().put("erreur", "Confirmation d'installation impossible : " + (e.message ?: "erreur"))) }
+    }
+
+    /** De retour dans ShuyahStore alors que l'installation attend toujours : on le DIT, au lieu de laisser tourner la barre sans fin. */
+    private fun rappelerConfirmation() {
+        web.postDelayed({
+            val a = attente
+            if (a == null || !visible || verrouEnCours || question?.isShowing == true) return@postDelayed
+            if (packageManager.packageInstaller.getSessionInfo(a.session) == null) return@postDelayed
+            question = AlertDialog.Builder(this).setTitle("⚠️ Installation en attente")
+                .setMessage("Android attend votre confirmation (et parfois votre code PIN). Si sa fenêtre a disparu, rouvrez-la.")
+                .setPositiveButton("↗ Rouvrir la fenêtre") { _, _ -> ouvrirConfirmation() }
+                .setNeutralButton("⏳ Patienter", null)
+                .setNegativeButton("✖ Annuler") { _, _ ->
+                    attente = null
+                    try { packageManager.packageInstaller.abandonSession(a.session) } catch (_: Exception) {}
+                    retour(a.rappel, JSONObject().put("annule", true))
+                }
+                .show()
+        }, 2000)
+    }
+
+    override fun onPause() { visible = false; super.onPause() }
 
     // ------------------------------------------------------------------ désinstallation (Android demande confirmation)
     private var desinstallationEnCours: Pair<String, String>? = null      // (numéro de rappel, paquet)
@@ -304,7 +342,7 @@ class WebActivity : FragmentActivity() {
         if (derniereOuverture != 0L && System.currentTimeMillis() - derniereOuverture < 60_000) { web.visibility = View.VISIBLE; return }
         verrouEnCours = true; web.visibility = View.INVISIBLE
         Verrou.verifier(this, "Ouvrir ShuyahStore", "Posez votre doigt pour continuer",
-            surOk = { verrouEnCours = false; derniereOuverture = System.currentTimeMillis(); web.visibility = View.VISIBLE },
+            surOk = { verrouEnCours = false; derniereOuverture = System.currentTimeMillis(); web.visibility = View.VISIBLE; rappelerConfirmation() },
             surEchec = { message -> verrouEnCours = false; Toast.makeText(this, "ShuyahStore est verrouillé : $message", Toast.LENGTH_LONG).show(); finish() })
     }
     override fun onStop() { super.onStop(); if (!verrouEnCours) derniereOuverture = System.currentTimeMillis() }
@@ -312,6 +350,10 @@ class WebActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        visible = true
+        ResultatInstallation.auChangement = { runOnUiThread { lireResultats() } }
+        lireResultats()
+        rappelerConfirmation()
         Presence.signaler(this)                                           // règle 4 : présence auprès de SAWALI
         // Retour de la fenêtre de désinstallation d'Android : l'application a-t-elle vraiment été retirée ?
         desinstallationEnCours?.let { (id, paquet) ->
@@ -320,7 +362,7 @@ class WebActivity : FragmentActivity() {
         }
     }
     override fun onSaveInstanceState(sortie: Bundle) { super.onSaveInstanceState(sortie); web.saveState(sortie) }
-    override fun onDestroy() { EnregistreurEcran.auChangement = null; clignotement?.cancel(); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { ResultatInstallation.auChangement = null; question?.dismiss(); EnregistreurEcran.auChangement = null; clignotement?.cancel(); web.destroy(); super.onDestroy() }
 
     /** Recharge le site (bouton « Réessayer » de la page « Pas de connexion »). */
     fun recharger() { web.loadUrl(adresseSite.toString()) }
