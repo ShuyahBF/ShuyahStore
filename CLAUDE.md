@@ -240,3 +240,7 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
   et en GRAS ; les VALEURS des données (listes, champs de saisie, cellules de tableau) sont en NOIR. Les couleurs qui signalent un état (montant,
   alerte, référence, ligne sélectionnée, onglet actif) restent. Mise en œuvre globale (feuille de style ou fonction unique) ; les écrans existants
   suivent lot par lot, tout écran créé ou retouché applique la règle.
+
+## Installation bloquée sur « Patientez… » (application 1.15, propriétaire, 01/01/2027, vidéo de la tablette)
+- La réponse d'Android à une installation arrive dans un récepteur (`ResultatInstallation`), jamais en relançant la fenêtre principale (`singleTask` détruisait la fenêtre de confirmation ou de code PIN posée au-dessus, sans aucune réponse).
+- La fenêtre de confirmation est ouverte dans sa propre pile ; de retour dans ShuyahStore avec une installation en attente : « Rouvrir la fenêtre », « Patienter », « Annuler ». À essayer sur la tablette.

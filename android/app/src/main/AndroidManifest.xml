@@ -60,6 +60,8 @@
                 <data android:scheme="shuyahstore" android:host="google" />
             </intent-filter>
         </activity>
+        <!-- Réponse d'Android à une installation (version 1.15) -->
+        <receiver android:name=".ResultatInstallation" android:exported="false" />
         <!-- Enregistrement d'écran de débogage : service au premier plan (type mediaProjection) + partage de la vidéo (FileProvider, un fichier à la fois) -->
         <service android:name=".ServiceEnregistrementEcran" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <provider
