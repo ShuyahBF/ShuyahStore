@@ -14,6 +14,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -49,6 +50,7 @@ import org.json.JSONObject
  * le bouton Retour revient à la page précédente et ferme l'application à la première page.
  */
 class WebActivity : FragmentActivity() {
+    private companion object { const val DELAI_VERIFICATION = 180_000L }   // attente avant de proposer de rouvrir la fenêtre d'Android
     private lateinit var web: WebView
     private lateinit var progression: ProgressBar
     private var choixFichier: ValueCallback<Array<Uri>>? = null
@@ -268,7 +270,7 @@ class WebActivity : FragmentActivity() {
     }
 
     /** Installation qui attend la confirmation de l'utilisateur : de quoi rouvrir la fenêtre d'Android ou abandonner. */
-    private class Attente(val rappel: String, val session: Int, val confirmation: Intent)
+    private class Attente(val rappel: String, val session: Int, val confirmation: Intent, val depuis: Long = SystemClock.elapsedRealtime())
     private var attente: Attente? = null
     private var question: AlertDialog? = null
     private var visible = false
@@ -293,7 +295,13 @@ class WebActivity : FragmentActivity() {
             }
             PackageInstaller.STATUS_SUCCESS -> { Installeur.suivre(this, paquet); retour(rappel, JSONObject().put("ok", true)) }
             PackageInstaller.STATUS_FAILURE_ABORTED -> retour(rappel, JSONObject().put("annule", true))
-            else -> retour(rappel, JSONObject().put("erreur", "Android a refusé l'installation : " + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "raison inconnue")))
+            else -> {
+                val raison = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "raison inconnue"
+                val message = if (raison.contains("VERIFICATION")) "La vérification d'Android (Google Play Protect) n'a pas abouti ou a refusé l'application. " +
+                    "Vérifiez la connexion Internet, réessayez et patientez jusqu'à 3 minutes. Si elle recommence : Play Store → votre photo → Play Protect."
+                    else "Android a refusé l'installation : $raison"
+                retour(rappel, JSONObject().put("erreur", message))
+            }
         }
     }
 
@@ -304,15 +312,26 @@ class WebActivity : FragmentActivity() {
         catch (e: Exception) { JournalMaj.noter(this, "Demande ${a.session} : ouverture de la confirmation impossible : ${e.message}"); attente = null; retour(a.rappel, JSONObject().put("erreur", "Confirmation d'installation impossible : " + (e.message ?: "erreur"))) }
     }
 
-    /** De retour dans ShuyahStore alors que l'installation attend toujours : on le DIT, au lieu de laisser tourner la barre sans fin. */
+    /**
+     * La fenêtre d'Android se ferme dès que l'utilisateur confirme : Android VÉRIFIE ensuite l'application (Play Protect), parfois plusieurs
+     * minutes. La rouvrir tout de suite lançait une vérification de plus à chaque fois (constaté dans le journal d'une tablette le 02/01/2027).
+     * On dit donc d'attendre, et on ne propose de rouvrir qu'après DELAI_VERIFICATION sans réponse.
+     */
     private fun rappelerConfirmation() {
-        web.postDelayed({
+        val a = attente ?: return
+        val reste = DELAI_VERIFICATION - (SystemClock.elapsedRealtime() - a.depuis)
+        if (reste > 0) Toast.makeText(this, "Android vérifie l'application : patientez, jusqu'à 3 minutes.", Toast.LENGTH_LONG).show()
+        web.removeCallbacks(proposerDeRouvrir)
+        web.postDelayed(proposerDeRouvrir, maxOf(reste, 2_000L))
+    }
+
+    private val proposerDeRouvrir = Runnable {
             val a = attente
-            if (a == null || !visible || verrouEnCours || question?.isShowing == true) return@postDelayed
-            if (packageManager.packageInstaller.getSessionInfo(a.session) == null) return@postDelayed
+            if (a == null || !visible || verrouEnCours || question?.isShowing == true) return@Runnable
+            if (packageManager.packageInstaller.getSessionInfo(a.session) == null) return@Runnable
             JournalMaj.noter(this, "Demande ${a.session} : retour dans ShuyahStore, installation toujours en attente")
             question = AlertDialog.Builder(this).setTitle("⚠️ Installation en attente")
-                .setMessage("Android attend votre confirmation (et parfois votre code PIN). Si sa fenêtre a disparu, rouvrez-la.")
+                .setMessage("Android n'a toujours pas répondu après 3 minutes. Si vous n'avez pas confirmé (ou saisi votre code PIN), rouvrez sa fenêtre ; sinon patientez ou annulez.")
                 .setPositiveButton("↗ Rouvrir la fenêtre") { _, _ -> JournalMaj.noter(this, "Choix : rouvrir la fenêtre"); ouvrirConfirmation() }
                 .setNeutralButton("⏳ Patienter", null)
                 .setNegativeButton("✖ Annuler") { _, _ ->
@@ -322,10 +341,9 @@ class WebActivity : FragmentActivity() {
                     retour(a.rappel, JSONObject().put("annule", true))
                 }
                 .show()
-        }, 2000)
     }
 
-    override fun onPause() { visible = false; if (attente != null) JournalMaj.noter(this, "ShuyahStore passe au second plan"); super.onPause() }
+    override fun onPause() { web.removeCallbacks(proposerDeRouvrir); visible = false; if (attente != null) JournalMaj.noter(this, "ShuyahStore passe au second plan"); super.onPause() }
 
     // ------------------------------------------------------------------ désinstallation (Android demande confirmation)
     private var desinstallationEnCours: Pair<String, String>? = null      // (numéro de rappel, paquet)

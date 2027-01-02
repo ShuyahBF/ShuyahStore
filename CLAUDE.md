@@ -247,3 +247,6 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
 
 ## Journal des mises à jour (application 1.16, site 70, propriétaire, 02/01/2027)
 - « Réglages » → « Journal des mises à jour » : activer, partager, effacer. Chaque étape d'une installation (`JournalMaj.kt`) ; le fichier reste sur l'appareil, sans nom, numéro ni jeton. Toute nouvelle étape d'installation y est notée.
+
+## Vérification Android après confirmation (application 1.17, journal du propriétaire, 02/01/2027)
+- Après « Mettre à jour », Android vérifie (Play Protect) parfois plusieurs minutes ; chaque réouverture de la confirmation lançait une vérification de plus. « Rouvrir la fenêtre » n'est proposé qu'après 3 minutes ; `INSTALL_FAILED_VERIFICATION_FAILURE` est expliqué en français. Lire le journal avant de conclure à un blocage.
