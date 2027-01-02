@@ -77,7 +77,7 @@ export default function Compte() {
       </>)}
     </section>
   );
-  if (!user) return <div className="mx-auto max-w-2xl space-y-4">{blocVerrou}<JournalMises /><div className="card space-y-3 text-center"><p>Connectez-vous pour régler votre compte.</p><Link to="/connexion?suite=/compte" className="btn-primary"><LogIn className="h-4 w-4" aria-hidden="true" />Se connecter</Link></div></div>;
+  if (!user) return <div className="mx-auto max-w-2xl space-y-4"><div className="card space-y-3 text-center"><p>Connectez-vous pour régler votre compte.</p><Link to="/connexion?suite=/compte" className="btn-primary"><LogIn className="h-4 w-4" aria-hidden="true" />Se connecter</Link></div></div>;
 
   const ouvrir = (laquelle) => { setFenetre(laquelle); setEtape(1); setMdp(""); setCode(""); setReglage(null); setSecours(null); setNote(false); };
   const fermer = () => {
