@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, Ban, BarChart3, FileDown, Send, Check, CheckCircle2, Download, Gauge, KeyRound, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, Trophy, X, XCircle } from "lucide-react";
+import { AlertTriangle, ChevronRight, BadgeCheck, Ban, BarChart3, FileDown, Send, Check, CheckCircle2, Download, Gauge, KeyRound, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, Trophy, X, XCircle } from "lucide-react";
 import BlocSignature, { Alertes, Autorisations } from "@/components/BlocSignature";
 import { IconeApp, Patientez, Recommandee, Statut, ThTri } from "@/components/Communs";
 import Modal from "@/components/Modal";
@@ -133,6 +133,8 @@ export default function Admin() {
     catch (err) { toast.erreur(messageErreur(err)); }
   };
   const c = t.chiffres;
+  // Fait défiler la page jusqu'à la section visée
+  const allerA = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <div className="space-y-5">
@@ -141,17 +143,20 @@ export default function Admin() {
         <button type="button" className="btn-bleu" onClick={() => charger(true)}><RefreshCw className="h-4 w-4" aria-hidden="true" />Actualiser</button>
       </div>
 
-      {/* Chiffres clés : chaque chiffre a sa couleur ET son libellé */}
+      {/* Chiffres clés : chaque carte est CLIQUABLE et amène directement à l'élément concerné de la page */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[["À valider", t.en_attente.length, "text-ocre"], ["Signalements ouverts", t.signalements.length, "text-red-700"], ["Applications publiées", c.applications_publiees, "text-emerald-700"], ["Comptes", c.comptes, "text-primary"]].map(([libelle, valeur, couleur]) => (
-          <div key={libelle} className="card"><p className="text-xs font-semibold uppercase tracking-wider text-gray-600">{libelle}</p><p className={`mt-1 font-display text-3xl font-bold tabular-nums ${couleur}`}>{nombre(valeur)}</p></div>))}
+        {[["À valider", t.en_attente.length, "text-ocre", "a-valider"], ["Signalements ouverts", t.signalements.length, "text-red-700", "signalements"],
+          ["Applications publiées", c.applications_publiees, "text-emerald-700", "toutes-les-applications"], ["Comptes", c.comptes, "text-primary", "developpeurs"]].map(([libelle, valeur, couleur, cible]) => (
+          <button key={libelle} type="button" onClick={() => allerA(cible)} className="card cursor-pointer text-left transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+            <span className="flex items-start justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-gray-600">{libelle}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /></span>
+            <span className={`mt-1 block font-display text-3xl font-bold tabular-nums ${couleur}`}>{nombre(valeur)}</span></button>))}
       </div>
-      <p className="card flex flex-wrap items-center gap-2 text-sm"><Gauge className="h-4 w-4 text-purple-700" aria-hidden="true" />Espace occupé par les fichiers dans la base : <b className="tabular-nums text-purple-700">{taille(c.stockage_octets)}</b> ({nombre(c.fichiers)} fichier{c.fichiers > 1 ? "s" : ""}). Les 3 dernières versions publiées de chaque application sont conservées ; les plus anciennes sont archivées.</p>
+      <button type="button" onClick={() => allerA("versions-conservees")} className="card flex w-full cursor-pointer flex-wrap items-center gap-2 text-left text-sm hover:shadow-lg"><Gauge className="h-4 w-4 text-purple-700" aria-hidden="true" />Espace occupé par les fichiers dans la base : <b className="tabular-nums text-purple-700">{taille(c.stockage_octets)}</b> ({nombre(c.fichiers)} fichier{c.fichiers > 1 ? "s" : ""}). Les 3 dernières versions publiées de chaque application sont conservées ; les plus anciennes sont archivées.<ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
 
       {/* Réglage : nombre de versions d'APK conservées par application (au-delà, la plus ancienne est archivée et son fichier supprimé) */}
       {params && (() => { const modifie = Number(nbVersions) !== params.versions_conservees; const valide = Number.isInteger(Number(nbVersions)) && Number(nbVersions) >= params.minimum && Number(nbVersions) <= params.maximum;
         return (
-          <section className="card flex flex-wrap items-end gap-3 text-sm">
+          <section id="versions-conservees" className="card flex scroll-mt-4 flex-wrap items-end gap-3 text-sm">
             <div>
               <label className="label" htmlFor="nb-versions">Versions d'APK conservées par application</label>
               <input id="nb-versions" type="number" className="input w-28" min={params.minimum} max={params.maximum} value={nbVersions} onChange={(e) => setNbVersions(e.target.value)} />
@@ -165,7 +170,7 @@ export default function Admin() {
       <OfficiellesAdmin />
 
       {/* Versions à valider : placées EN HAUT (ce qui demande une action) */}
-      <section className="space-y-2">
+      <section id="a-valider" className="scroll-mt-4 space-y-2">
         <h2 className="text-lg font-bold">Versions à valider</h2>
         {t.en_attente.length === 0 ? <p className="card text-sm text-gray-600">Aucune version en attente.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
@@ -196,7 +201,7 @@ export default function Admin() {
       {/* Signalements ouverts */}
       <RevueCnib />
 
-      <section className="space-y-2">
+      <section id="signalements" className="scroll-mt-4 space-y-2">
         <h2 className="text-lg font-bold">Signalements ouverts</h2>
         {t.signalements.length === 0 ? <p className="card text-sm text-gray-600">Aucun signalement ouvert.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
@@ -245,7 +250,7 @@ export default function Admin() {
       </section>
 
       {/* Développeurs les plus actifs : publications, installations de leurs applications, partages de ShuyahStore (points) */}
-      <section className="space-y-2" data-testid="devs-actifs">
+      <section id="developpeurs" className="scroll-mt-4 space-y-2" data-testid="devs-actifs">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />Développeurs les plus actifs</h2>
         {devs === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !devs.length ? <p className="card text-sm text-gray-600">Aucun développeur actif pour le moment.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
@@ -271,7 +276,7 @@ export default function Admin() {
       <AssistantFacebook surChangement={() => window.dispatchEvent(new Event("interesses-maj"))} />
 
       {/* Toutes les applications : recommander, suspendre, autoriser un nouveau certificat */}
-      <section className="space-y-2">
+      <section id="toutes-les-applications" className="scroll-mt-4 space-y-2">
         <h2 className="text-lg font-bold">Toutes les applications</h2>
         {apps === null ? <p className="card text-sm text-gray-600">Chargement…</p> : !apps.length ? <p className="card text-sm text-gray-600">Aucune application.</p> : (
           <div className="card overflow-x-auto p-0 sm:p-0">
