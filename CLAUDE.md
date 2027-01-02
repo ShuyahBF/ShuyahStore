@@ -250,3 +250,6 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
 
 ## Vérification Android après confirmation (application 1.17, journal du propriétaire, 02/01/2027)
 - Après « Mettre à jour », Android vérifie (Play Protect) parfois plusieurs minutes ; chaque réouverture de la confirmation lançait une vérification de plus. « Rouvrir la fenêtre » n'est proposé qu'après 3 minutes ; `INSTALL_FAILED_VERIFICATION_FAILURE` est expliqué en français. Lire le journal avant de conclure à un blocage.
+
+## Réglages réservés aux personnes connectées (site 71, propriétaire, 02/01/2027)
+- Plus de lien « Réglages » hors connexion : verrou, notifications et journal des mises à jour sont dans « Mon Compte », après connexion.
