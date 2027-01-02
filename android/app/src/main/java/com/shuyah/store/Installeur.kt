@@ -94,6 +94,9 @@ object Installeur {
      */
     fun installer(a: WebActivity, rappel: String, versionId: String, paquet: String, sha256: String, certificats: JSONArray,
                   progres: (Int) -> Unit, echec: (String) -> Unit) {
+        // Tout refus est noté dans le journal avant d'être montré
+        fun refus(message: String) { JournalMaj.noter(a, "$paquet : ÉCHEC · $message"); echec(message) }
+        JournalMaj.noter(a, "$paquet : demande d'installation · version $versionId · installée actuellement : ${versionInstallee(a, paquet) ?: "aucune"}")
         Thread {
             // Pas de mise en veille pendant le téléchargement (écran, processeur, Wi-Fi) ; rendue dans le bloc « finally » quel que soit le résultat
             SansVeille.activer(a)
@@ -106,8 +109,8 @@ object Installeur {
                 val requete = Request.Builder().url("${BuildConfig.API_URL.trimEnd('/')}/versions/$versionId/apk").header("X-Appareil", appareil(a)).build()
                 val calcul = MessageDigest.getInstance("SHA-256")
                 client.newCall(requete).execute().use { reponse ->
-                    if (!reponse.isSuccessful) { echec("Téléchargement refusé par ShuyahStore (erreur ${reponse.code})."); return@Thread }
-                    val corps = reponse.body ?: run { echec("Téléchargement vide."); return@Thread }
+                    if (!reponse.isSuccessful) { refus("Téléchargement refusé par ShuyahStore (erreur ${reponse.code})."); return@Thread }
+                    val corps = reponse.body ?: run { refus("Téléchargement vide."); return@Thread }
                     val total = corps.contentLength()
                     var recu = 0L; var dernier = -1
                     fichier.outputStream().use { sortie ->
@@ -122,27 +125,32 @@ object Installeur {
                         }
                     }
                 }
+                JournalMaj.noter(a, "$paquet : téléchargé, ${fichier.length()} octets")
                 // 2. contrôles : empreinte du fichier, nom de paquet, certificat du signataire
-                if (!hex(calcul.digest()).equals(sha256, ignoreCase = true)) { fichier.delete(); echec("Fichier refusé : il n'est pas identique à celui publié par ShuyahStore (téléchargement abîmé ou modifié)."); return@Thread }
-                val (paquetLu, empreintes) = lireArchive(a, fichier) ?: run { fichier.delete(); echec("Fichier refusé : Android ne reconnaît pas cette application."); return@Thread }
-                if (paquetLu != paquet) { fichier.delete(); echec("Fichier refusé : il contient une autre application ($paquetLu)."); return@Thread }
+                if (!hex(calcul.digest()).equals(sha256, ignoreCase = true)) { fichier.delete(); refus("Fichier refusé : il n'est pas identique à celui publié par ShuyahStore (téléchargement abîmé ou modifié)."); return@Thread }
+                val (paquetLu, empreintes) = lireArchive(a, fichier) ?: run { fichier.delete(); refus("Fichier refusé : Android ne reconnaît pas cette application."); return@Thread }
+                if (paquetLu != paquet) { fichier.delete(); refus("Fichier refusé : il contient une autre application ($paquetLu)."); return@Thread }
                 val attendues = (0 until certificats.length()).map { certificats.getString(it).lowercase() }
                 if (attendues.isEmpty() || empreintes.none { it in attendues }) {
                     fichier.delete()
-                    echec("Fichier refusé : sa signature n'est pas celle affichée par ShuyahStore (fichier : ${empreintes.firstOrNull()?.take(8) ?: "illisible"}…, attendue : ${attendues.firstOrNull()?.take(8) ?: "aucune"}…).")
+                    refus("Fichier refusé : sa signature n'est pas celle affichée par ShuyahStore (fichier : ${empreintes.firstOrNull()?.take(8) ?: "illisible"}…, attendue : ${attendues.firstOrNull()?.take(8) ?: "aucune"}…).")
                     return@Thread
                 }
+                JournalMaj.noter(a, "$paquet : fichier vérifié · signature ${empreintes.firstOrNull()?.take(8)} · signatures installées : ${certificatsInstalles(a, paquet).map { it.take(8) }}")
                 // Application déjà installée avec une AUTRE clé (ex. ancienne version signée avec la clé de test) : Android refuserait de la remplacer
                 val installees = certificatsInstalles(a, paquet)
                 if (installees.isNotEmpty() && installees.none { it in empreintes }) {
                     fichier.delete()
-                    echec("L'application installée sur ce téléphone est signée avec une autre clé : Android refuse de la remplacer. Sauvegardez vos données si l'application le permet, désinstallez-la, puis installez cette version.")
+                    refus("L'application installée sur ce téléphone est signée avec une autre clé : Android refuse de la remplacer. Sauvegardez vos données si l'application le permet, désinstallez-la, puis installez cette version.")
                     return@Thread
                 }
                 // 3. demande d'installation à Android (l'utilisateur confirme dans la fenêtre du système)
                 val installeur = a.packageManager.packageInstaller
                 // Une demande restée sans réponse est abandonnée : sinon elles s'accumulent et gardent leur place de stockage
-                installeur.mySessions.forEach { s -> try { installeur.abandonSession(s.sessionId) } catch (_: Exception) {} }
+                installeur.mySessions.forEach { s ->
+                    JournalMaj.noter(a, "$paquet : abandon de l'ancienne demande ${s.sessionId} (${s.appPackageName ?: "application inconnue"})")
+                    try { installeur.abandonSession(s.sessionId) } catch (_: Exception) {}
+                }
                 val reglages = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(paquet); setSize(fichier.length()) }
                 val numero = installeur.createSession(reglages)
                 installeur.openSession(numero).use { session ->
@@ -153,11 +161,13 @@ object Installeur {
                     val suite = Intent(a, ResultatInstallation::class.java).setAction(ACTION_RESULTAT).putExtra(EXTRA_RAPPEL, rappel).putExtra(EXTRA_PAQUET, paquet)
                     val drapeaux = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                     session.commit(PendingIntent.getBroadcast(a, numero, suite, drapeaux).intentSender)
+                    JournalMaj.noter(a, "$paquet : demande $numero remise à Android, réponse attendue")
                 }
                 fichier.delete()
             } catch (e: Exception) {
                 fichier.delete()
-                echec("Installation impossible : " + (e.message ?: "erreur réseau"))
+                JournalMaj.noter(a, "$paquet : exception ${e.javaClass.name} : ${e.message}")
+                refus("Installation impossible : " + (e.message ?: "erreur réseau"))
             }
             } finally { SansVeille.relacher(a) }
         }.start()

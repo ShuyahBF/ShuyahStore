@@ -61,6 +61,7 @@ class Pont(private val activite: WebActivity) {
             // Android 8 et plus : l'utilisateur doit avoir autorisé ShuyahStore à installer des applications
             if (Build.VERSION.SDK_INT >= 26 && !activite.packageManager.canRequestPackageInstalls()) {
                 try { activite.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activite.packageName}"))) } catch (_: Exception) {}
+                JournalMaj.noter(activite, "$paquet : installation d'applications non autorisée pour ShuyahStore ; réglage d'Android ouvert")
                 activite.retour(id, JSONObject().put("erreur", "Autorisez d'abord ShuyahStore à installer des applications (écran qui vient de s'ouvrir), puis appuyez de nouveau sur Installer."))
                 return@runOnUiThread
             }
@@ -94,6 +95,24 @@ class Pont(private val activite: WebActivity) {
         MajNotifications.definirActif(activite, actif)
         if (actif && !MajNotifications.peutNotifier(activite)) activite.runOnUiThread { activite.demanderAutorisationNotifications() }
     }
+
+    // ---- Journal des mises à jour (version 1.16)
+    @JavascriptInterface
+    fun journalMaj(): String = JSONObject().put("actif", JournalMaj.actif(activite)).put("lignes", JournalMaj.lignes(activite)).toString()
+
+    @JavascriptInterface
+    fun definirJournalMaj(actif: Boolean) { JournalMaj.definirActif(activite, actif) }
+
+    /** Ouvre « Partager avec… » ; faux si le journal est vide. */
+    @JavascriptInterface
+    fun partagerJournalMaj(): Boolean {
+        if (JournalMaj.lignes(activite) == 0) return false
+        activite.runOnUiThread { JournalMaj.partager(activite) }
+        return true
+    }
+
+    @JavascriptInterface
+    fun effacerJournalMaj() { JournalMaj.effacer(activite) }
 
     @JavascriptInterface
     fun verrouActif(): Boolean = Verrou.actif(activite)

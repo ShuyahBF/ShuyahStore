@@ -61,6 +61,12 @@ export function oublier(paquet) { try { if (dansApplication()) window.ShuyahStor
 export function notificationsMaj() { try { return dansApplication() ? JSON.parse(window.ShuyahStoreAndroid.notificationsMaj()) : null; } catch { return null; } }
 export function definirNotificationsMaj(actif) { try { if (dansApplication()) window.ShuyahStoreAndroid.definirNotificationsMaj(!!actif); return true; } catch { return false; } }
 
+// ---- Journal des mises à jour (application 1.16 et plus ; null sur une version plus ancienne)
+export function journalMaj() { try { return dansApplication() && window.ShuyahStoreAndroid.journalMaj ? JSON.parse(window.ShuyahStoreAndroid.journalMaj()) : null; } catch { return null; } }
+export function definirJournalMaj(actif) { try { window.ShuyahStoreAndroid.definirJournalMaj(!!actif); } catch { /* version ancienne */ } }
+export function partagerJournalMaj() { try { return !!window.ShuyahStoreAndroid.partagerJournalMaj(); } catch { return false; } }
+export function effacerJournalMaj() { try { window.ShuyahStoreAndroid.effacerJournalMaj(); } catch { /* version ancienne */ } }
+
 export function verrouActif() { try { return dansApplication() && !!window.ShuyahStoreAndroid.verrouActif(); } catch { return false; } }
 /** Active ou désactive le verrou (le téléphone demande d'abord l'empreinte). Rend { ok, actif } | { erreur }. */
 export function definirVerrou(actif) {

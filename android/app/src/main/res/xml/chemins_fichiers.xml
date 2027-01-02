@@ -2,4 +2,6 @@
 <!-- Vidéos de l'enregistrement d'écran de débogage : partagées une à une, effacées au bout de 7 jours -->
 <paths>
     <external-files-path name="enregistrements" path="Movies/enregistrements/" />
+    <!-- Journal des mises à jour, partagé à la demande de l'utilisateur -->
+    <files-path name="journal" path="journal/" />
 </paths>

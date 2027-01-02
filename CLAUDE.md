@@ -244,3 +244,6 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
 ## Installation bloquée sur « Patientez… » (application 1.15, propriétaire, 01/01/2027, vidéo de la tablette)
 - La réponse d'Android à une installation arrive dans un récepteur (`ResultatInstallation`), jamais en relançant la fenêtre principale (`singleTask` détruisait la fenêtre de confirmation ou de code PIN posée au-dessus, sans aucune réponse).
 - La fenêtre de confirmation est ouverte dans sa propre pile ; de retour dans ShuyahStore avec une installation en attente : « Rouvrir la fenêtre », « Patienter », « Annuler ». À essayer sur la tablette.
+
+## Journal des mises à jour (application 1.16, site 70, propriétaire, 02/01/2027)
+- « Réglages » → « Journal des mises à jour » : activer, partager, effacer. Chaque étape d'une installation (`JournalMaj.kt`) ; le fichier reste sur l'appareil, sans nom, numéro ni jeton. Toute nouvelle étape d'installation y est notée.

@@ -15,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { apiClient, messageErreur } from "@/lib/api";
 import { dateFr } from "@/lib/format";
 import { capacites, dansApplication, definirNotificationsMaj, definirVerrou, notificationsMaj, verrouActif } from "@/lib/pontAndroid";
+import JournalMises from "@/components/JournalMises";
 
 // MON COMPTE : identité et SÉCURITÉ. La double authentification s'active et se désactive ici (lot 3) :
 //   activer    = mot de passe → QR code à scanner dans une application d'authentification → code de confirmation → codes de secours ;
@@ -76,7 +77,7 @@ export default function Compte() {
       </>)}
     </section>
   );
-  if (!user) return <div className="mx-auto max-w-2xl space-y-4">{blocVerrou}<div className="card space-y-3 text-center"><p>Connectez-vous pour régler votre compte.</p><Link to="/connexion?suite=/compte" className="btn-primary"><LogIn className="h-4 w-4" aria-hidden="true" />Se connecter</Link></div></div>;
+  if (!user) return <div className="mx-auto max-w-2xl space-y-4">{blocVerrou}<JournalMises /><div className="card space-y-3 text-center"><p>Connectez-vous pour régler votre compte.</p><Link to="/connexion?suite=/compte" className="btn-primary"><LogIn className="h-4 w-4" aria-hidden="true" />Se connecter</Link></div></div>;
 
   const ouvrir = (laquelle) => { setFenetre(laquelle); setEtape(1); setMdp(""); setCode(""); setReglage(null); setSecours(null); setNote(false); };
   const fermer = () => {
@@ -125,6 +126,8 @@ export default function Compte() {
       <NumeroWhatsApp />
 
       <VerificationEmail />
+
+      <JournalMises />
 
       <CarteCnib />
 
