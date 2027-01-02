@@ -280,7 +280,8 @@ class WebActivity : FragmentActivity() {
         val rappel = intent.getStringExtra(Installeur.EXTRA_RAPPEL) ?: return
         val paquet = intent.getStringExtra(Installeur.EXTRA_PAQUET).orEmpty()
         val statut = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (statut != PackageInstaller.STATUS_PENDING_USER_ACTION) { attente = null; question?.dismiss(); question = null }
+        // La réponse d'une ancienne demande abandonnée ne doit pas effacer l'attente de la demande en cours
+        if (statut != PackageInstaller.STATUS_PENDING_USER_ACTION && attente?.rappel == rappel) { attente = null; question?.dismiss(); question = null }
         when (statut) {
             // Android veut la confirmation de l'utilisateur : on ouvre SA fenêtre (« Voulez-vous installer cette application ? »)
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -299,8 +300,8 @@ class WebActivity : FragmentActivity() {
     /** La fenêtre d'Android est ouverte dans SA PROPRE pile : revenir dans ShuyahStore ne la détruit plus. */
     private fun ouvrirConfirmation() {
         val a = attente ?: return
-        try { startActivity(Intent(a.confirmation).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { attente = null; retour(a.rappel, JSONObject().put("erreur", "Confirmation d'installation impossible : " + (e.message ?: "erreur"))) }
+        try { startActivity(Intent(a.confirmation).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); JournalMaj.noter(this, "Demande ${a.session} : fenêtre de confirmation d'Android ouverte (${a.confirmation.component?.packageName ?: a.confirmation.`package`})") }
+        catch (e: Exception) { JournalMaj.noter(this, "Demande ${a.session} : ouverture de la confirmation impossible : ${e.message}"); attente = null; retour(a.rappel, JSONObject().put("erreur", "Confirmation d'installation impossible : " + (e.message ?: "erreur"))) }
     }
 
     /** De retour dans ShuyahStore alors que l'installation attend toujours : on le DIT, au lieu de laisser tourner la barre sans fin. */
@@ -309,11 +310,13 @@ class WebActivity : FragmentActivity() {
             val a = attente
             if (a == null || !visible || verrouEnCours || question?.isShowing == true) return@postDelayed
             if (packageManager.packageInstaller.getSessionInfo(a.session) == null) return@postDelayed
+            JournalMaj.noter(this, "Demande ${a.session} : retour dans ShuyahStore, installation toujours en attente")
             question = AlertDialog.Builder(this).setTitle("⚠️ Installation en attente")
                 .setMessage("Android attend votre confirmation (et parfois votre code PIN). Si sa fenêtre a disparu, rouvrez-la.")
-                .setPositiveButton("↗ Rouvrir la fenêtre") { _, _ -> ouvrirConfirmation() }
+                .setPositiveButton("↗ Rouvrir la fenêtre") { _, _ -> JournalMaj.noter(this, "Choix : rouvrir la fenêtre"); ouvrirConfirmation() }
                 .setNeutralButton("⏳ Patienter", null)
                 .setNegativeButton("✖ Annuler") { _, _ ->
+                    JournalMaj.noter(this, "Choix : annuler la demande ${a.session}")
                     attente = null
                     try { packageManager.packageInstaller.abandonSession(a.session) } catch (_: Exception) {}
                     retour(a.rappel, JSONObject().put("annule", true))
@@ -322,7 +325,7 @@ class WebActivity : FragmentActivity() {
         }, 2000)
     }
 
-    override fun onPause() { visible = false; super.onPause() }
+    override fun onPause() { visible = false; if (attente != null) JournalMaj.noter(this, "ShuyahStore passe au second plan"); super.onPause() }
 
     // ------------------------------------------------------------------ désinstallation (Android demande confirmation)
     private var desinstallationEnCours: Pair<String, String>? = null      // (numéro de rappel, paquet)
@@ -351,6 +354,7 @@ class WebActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        if (attente != null) JournalMaj.noter(this, "ShuyahStore revient au premier plan")
         ResultatInstallation.auChangement = { runOnUiThread { lireResultats() } }
         lireResultats()
         rappelerConfirmation()

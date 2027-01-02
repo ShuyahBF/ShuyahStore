@@ -3,6 +3,7 @@ package com.shuyah.store
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 
 /**
  * RÉPONSE D'ANDROID à une installation (version 1.15). Elle arrive ici même quand ShuyahStore n'est pas au premier plan, et n'ouvre ni ne ferme
@@ -11,6 +12,8 @@ import android.content.Intent
  */
 class ResultatInstallation : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        JournalMaj.noter(c, "${i.getStringExtra(Installeur.EXTRA_PAQUET)} : réponse d'Android, demande ${i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)}, " +
+            "statut ${i.getIntExtra(PackageInstaller.EXTRA_STATUS, -99)} ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}")
         synchronized(recues) { recues.add(i) }
         auChangement?.invoke()
     }
