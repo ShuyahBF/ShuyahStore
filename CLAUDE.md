@@ -253,3 +253,7 @@ exemples « BADINI Awa » / « awa.badini@gmail.com », menus avec une majuscule
 
 ## Réglages réservés aux personnes connectées (site 71, propriétaire, 02/01/2027)
 - Plus de lien « Réglages » hors connexion : verrou, notifications et journal des mises à jour sont dans « Mon Compte », après connexion.
+
+## Déploiement du serveur à chaque version (site 72, propriétaire, capture du 02/01/2027 : « Version 69 » après la 71)
+- À CHAQUE changement de VERSION dans `frontend/src/version.js`, écrire le même numéro dans `backend/deploiement.txt` (test `test_deploiement.py`) : sinon le serveur ne se redéploie pas et l'administration affiche l'ancienne version.
+- Les cartes de chiffres de l'Administration sont cliquables et mènent à leur section.
